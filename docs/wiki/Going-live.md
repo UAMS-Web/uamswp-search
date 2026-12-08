@@ -1,5 +1,3 @@
-Written against v0.6.1.
-
 The plugin is ready for a staging trial, not approved for production. This page lists what has to pass before visitors are switched from SearchWP, and how to switch back.
 
 ## Before switching

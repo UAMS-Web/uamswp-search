@@ -1,5 +1,3 @@
-Written against v0.6.1.
-
 What UAMSWP Search stores about searches, and how long it keeps it.
 
 ## The no-result log

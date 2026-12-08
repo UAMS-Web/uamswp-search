@@ -1,5 +1,3 @@
-Written against v0.6.1.
-
 How the index uses the database's full-text search, for anyone debugging a ranking or checking a host. The reasoning and rejected alternatives behind each choice are in the [decision log](https://github.com/UAMS-Web/uamswp-search/blob/main/docs/DECISIONS.md).
 
 ## Requirements

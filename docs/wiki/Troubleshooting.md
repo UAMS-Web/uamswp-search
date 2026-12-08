@@ -1,5 +1,3 @@
-Written against v0.6.1.
-
 One heading per message or symptom, as it appears in the admin screens, the **Reports** screen or WP-CLI.
 
 - [Setup messages](#setup-messages)

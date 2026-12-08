@@ -1,5 +1,3 @@
-Written against v0.6.1.
-
 Which Find-a-Doc fields and taxonomies are indexed by default, which visibility flags are honored, and how provider names are copied onto related pages. The defaults were taken from Find-a-Doc's saved field definitions. Only explicitly configured fields are read; add more with the `uams_search_fields` filter ([Filters and PHP API](Filters-and-PHP-API.md)).
 
 ## Default fields

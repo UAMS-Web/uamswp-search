@@ -1,5 +1,3 @@
-Written against v0.6.1.
-
 Every setting UAMSWP Search reads, where it is changed, its default, and whether changing it needs a rebuild. The network settings are stored in the `uams_search_settings` site option, and the `uams_search_config` filter can change any of them in code; see [Filters and PHP API](Filters-and-PHP-API.md).
 
 ## Network settings

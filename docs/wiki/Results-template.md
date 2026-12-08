@@ -1,5 +1,3 @@
-Written against v0.6.1.
-
 How results are rendered while UAMSWP Search answers a search, and when the theme and the existing search plugins stay in control.
 
 ## The template

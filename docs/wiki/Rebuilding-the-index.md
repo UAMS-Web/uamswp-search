@@ -1,5 +1,3 @@
-Written against v0.6.1.
-
 Rebuild a site's index after changing what is indexed, without taking search away from visitors while it runs.
 
 ## When a rebuild is needed
