@@ -1,5 +1,3 @@
-Written against v0.6.1.
-
 The filters an integration can hook, and the PHP call that runs a search. For `uams_search_config`, `uams_search_fields`, the two label filters, `uams_search_template`, `uams_search_google_cx` and the two binary paths, a callback that returns another type than it was given is ignored and the original value is used.
 
 ## Filters

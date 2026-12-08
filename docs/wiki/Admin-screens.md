@@ -1,5 +1,3 @@
-Written against v0.6.1.
-
 UAMSWP Search adds three screens under **Network Admin > UAMSWP Search**, and one per-site screen. By the end of this page you will know which one to open for each job.
 
 On a single-site install the three network screens are under **Settings** instead: **UAMSWP Search Index**, **UAMSWP Search Reports** and **UAMSWP Search Settings**.

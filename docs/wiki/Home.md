@@ -1,7 +1,5 @@
 This wiki covers running and extending UAMSWP Search, the network-activated WordPress plugin that replaces SearchWP on the UAMS multisite installs. The [README](https://github.com/UAMS-Web/uamswp-search#readme) keeps the overview, the project's status, requirements, installation and the development notes; everything longer is here.
 
-Written against v0.6.1.
-
 ## Getting started
 
 - [Installation (README)](https://github.com/UAMS-Web/uamswp-search#install-on-staging): download, network-activate and build the first index on a staging install.

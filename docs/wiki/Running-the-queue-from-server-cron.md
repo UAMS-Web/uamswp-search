@@ -1,5 +1,3 @@
-Written against v0.6.1.
-
 Saved edits are queued and indexed in the background. Without server cron, WP-Cron processes the queue in small batches; a server cron job processes bigger batches on a schedule that does not depend on visitor traffic.
 
 ## What WP-Cron does without it

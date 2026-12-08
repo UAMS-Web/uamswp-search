@@ -1,5 +1,3 @@
-Written against v0.6.1.
-
 The `wp uams-search` commands, for hosts that give command-line access. Nothing here is required: the browser rebuild and WP-Cron cover the same work. Stored dates are UTC; dates printed by these commands use the site's timezone and formats.
 
 ## index

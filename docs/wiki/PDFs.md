@@ -1,5 +1,3 @@
-Written against v0.6.1.
-
 How PDF text is extracted, and the limits that keep extraction from slowing a site. PDFs are indexed when **Index PDFs** is on ([Settings](Settings.md)).
 
 ## Extraction
