@@ -40,9 +40,13 @@ permissions:
 jobs:
   # The shared chain. Its checks report as `checks / <job name> (<operating system>)`.
   checks:
-    uses: UAMS-Web/uams-ci-workflows/.github/workflows/ci.yml@v0.17.0
+    uses: UAMS-Web/uams-ci-workflows/.github/workflows/ci.yml@v0.28.1
     with:
       linux-only: true
+      # The changed-tests job (on by default since v0.28.0) compares `tests/Unit` unless told otherwise, and this repository
+      # keeps its Pest unit tests directly in `tests/`, which run without WordPress or a database. `tests/Integration` sits
+      # under it and needs both, so its line in the report for a changed integration test means nothing; the job reports and never gates.
+      changed-tests-paths: tests
       # The mutate job scores the files Pest's unit suite covers. The classes the PHPUnit integration suite covers (`CLI`, `Indexer`,
       # `Integration`, `LocationCard`, `Plugin`, `ProviderCard`, `Rebuild`, `uams-search.php`) close on hand-mutation records
       # instead (UAMS-Web/uamswp-search#5, #208), so they stay out of this list and out of `composer mutate`. A new class
