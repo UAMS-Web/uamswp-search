@@ -1,5 +1,9 @@
 <?php
 
+// Seeded for the Browser components control on #403; reverted in the next commit.
+fwrite(STDERR, "seeded failure\n");
+exit(1);
+
 // Render the actual plugin result component with fake data. This is not a WordPress integration test.
 require __DIR__.'/bootstrap.php';
 use UAMS_Search\Cast;
