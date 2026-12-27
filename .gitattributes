@@ -12,6 +12,7 @@
 /uams-search.php -export-ignore
 /readme.txt -export-ignore
 /LICENSE -export-ignore
+/phpunit.xml -export-ignore
 /THIRD-PARTY.md -export-ignore
 /includes -export-ignore
 /assets -export-ignore
