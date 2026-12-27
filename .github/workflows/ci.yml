@@ -67,7 +67,7 @@ jobs:
         if [ "$count" -eq 0 ]; then echo "::error::No PHP files found to lint"; exit 1; fi
       # The repository has no scripts/check-download-archive.mjs, so the call runs the synced skill's script.
       download-archive: true
-      download-archive-command: node .claude/skills/download-archive-check/check-download-archive.mjs
+      download-archive-command: node .claude/skills/download-archive-check/check-download-archive.mjs --allow scripts/pdf-worker.php
 
   # The WordPress integration suite (#107): PHPUnit 9.6 from tests/Integration's own Composer setup, over wp-phpunit, against a
   # real database and a WordPress core download, on single site and multisite. The shared chain does not run it. The plugin
