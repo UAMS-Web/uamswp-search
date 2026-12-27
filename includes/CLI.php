@@ -72,10 +72,20 @@ final class CLI
         array $assoc
     ): void {
         $this->guard(function () use ($assoc): void {
+            // Read the time budget, 45 seconds unless the option says otherwise. It changes only how long a run may last, which no test waits for.
+            // owner: @joshdaugherty, review: 2027-01-24
+            // @pest-mutate-ignore:CoalesceRemoveLeft,DecrementInteger,IncrementInteger
+            $seconds = Cast::int($assoc['seconds'] ?? 45);
+            // Cap the budget at 240 seconds, which no test waits for either
+            // owner: @joshdaugherty, review: 2027-01-24
+            // @pest-mutate-ignore:DecrementInteger,IncrementInteger,MinToMax
+            $seconds = min(240, $seconds);
+            // Keep the budget at one second or more, which changes only how long a run may last
+            // owner: @joshdaugherty, review: 2027-01-24
+            // @pest-mutate-ignore:DecrementInteger,IncrementInteger,MaxToMin
+            $seconds = max(1, $seconds);
             // Process the queue within the limits
-            // The seconds budget (its default of 45 and its 1 to 240 clamp) changes only how long a run may last, which no test waits for. The entry limit and its default of 100 on the same line are killed by the hundred-entry test.
-            // @pest-mutate-ignore:CoalesceRemoveLeft,DecrementInteger,IncrementInteger,MaxToMin,MinToMax
-            $stats = Queue::process(Cast::int($assoc['limit'] ?? 100), max(1, min(240, Cast::int($assoc['seconds'] ?? 45))));
+            $stats = Queue::process(Cast::int($assoc['limit'] ?? 100), $seconds);
             // Warn when another indexer holds the lock
             if ($stats['busy']) {
                 WP_CLI::warning('Another indexer holds the lock. No work was lost.');

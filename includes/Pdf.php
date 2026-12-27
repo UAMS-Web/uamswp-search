@@ -130,16 +130,28 @@ final class Pdf
     public static function binary(string $name, string $family = PHP_OS_FAMILY, ?string $path = null): ?string
     {
         $file = $family === 'Windows' && ! str_ends_with(strtolower($name), '.exe') ? $name.'.exe' : $name;
-        // Check each folder on the path, then the usual install folders
-        // An empty or unset path becomes a folder name that does not exist, so the odd name finds nothing either, and the two Homebrew-style folders cannot be created in a test.
-        // @pest-mutate-ignore:EmptyStringToNotEmpty,RemoveArrayItem
-        foreach (array_merge(explode(PATH_SEPARATOR, $path ?? (getenv('PATH') ?: '')), ['/usr/bin', '/usr/local/bin', '/opt/homebrew/bin']) as $dir) {
+        foreach (self::folders($path) as $dir) {
+            // An empty folder would read the root folder, where a test cannot put a program, so checking one finds nothing.
+            // owner: @joshdaugherty, review: 2027-01-24
+            // @pest-mutate-ignore:EmptyStringToNotEmpty
             if ($dir !== '' && is_executable($dir.'/'.$file)) {
                 return $dir.'/'.$file;
             }
         }
 
         return null;
+    }
+
+    /**
+     * The folders searched for a program: each one on the path, then the usual
+     * install folders.
+     *
+     * @param  string|null  $path  The folders to search, separated as `PATH` is; null reads `PATH`.
+     * @return list<string> Folder names in search order; an empty path gives one empty name.
+     */
+    public static function folders(?string $path = null): array
+    {
+        return array_merge(explode(PATH_SEPARATOR, $path ?? (getenv('PATH') ?: '')), ['/usr/bin', '/usr/local/bin', '/opt/homebrew/bin']);
     }
 
     /**
@@ -180,8 +192,6 @@ final class Pdf
         // @pest-mutate-ignore:DecrementInteger,IncrementInteger
         $exit = -1;
         // Collect the output until the command ends
-        // The cleanup below closes each pipe in a loop over a list of both, and `proc_close()` closes whatever is still open, so an empty list, or one pipe fewer, changes nothing. A marker on the loop itself does not reach its own mutator, so this one sits on the block that holds it.
-        // @pest-mutate-ignore:ForeachEmptyIterable,RemoveArrayItem
         try {
             // Removing the pause between reads makes the loop spin without changing what it reads.
             // @pest-mutate-ignore:RemoveFunctionCall
@@ -223,13 +233,7 @@ final class Pdf
                 proc_terminate($proc, 9);
             }
 
-            // Close the pipes and collect the exit code
-            // `proc_close()` closes any pipe still open, so closing them first changes nothing.
-            // @pest-mutate-ignore:RemoveFunctionCall
-            foreach ([$pipes[1], $pipes[2]] as $pipe) {
-                fclose($pipe);
-            }
-
+            // Close the pipes, which `proc_close()` does itself, and collect the exit code
             $closed = proc_close($proc);
             // From PHP 8.3 `proc_close()` returns the code `proc_get_status()` already reported, so reading it again, or reading it when the status held a real code, gives the same number.
             // @pest-mutate-ignore:TernaryNegated,SmallerToGreaterOrEqual,SmallerToSmallerOrEqual,DecrementInteger,IncrementInteger

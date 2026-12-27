@@ -12,29 +12,7 @@ final class FieldText
     // @pest-mutate-ignore:IncrementInteger,DecrementInteger
     public const VERSION = 2;
 
-    /** Types whose stored value is a choice key. */
-    // The array items hold no statement a coverage driver records, so the mutants read as uncovered; `FieldTextTest` pins every type.
-    // @pest-mutate-ignore:RemoveArrayItem
-    private const CHOICES = ['select', 'radio', 'button_group', 'checkbox'];
 
-    /**
-     * Types whose stored value has no searchable text: IDs of media, posts and
-     * terms, flags, link and map arrays. The titles of linked posts and the
-     * names of linked terms are added by `Linked`, with the IDs that keep the
-     * copy current; inside a block or a container the IDs stay unread.
-     */
-    // The array items hold no statement a coverage driver records, so the mutants read as uncovered; `FieldTextTest` pins every type.
-    // @pest-mutate-ignore:RemoveArrayItem
-    private const SKIPPED = ['image', 'file', 'gallery', 'true_false', 'link', 'google_map', 'relationship', 'post_object', 'taxonomy', 'acfe_taxonomy_terms'];
-
-    /**
-     * Types that hold sub-fields. ACF loads them as rows keyed by sub-field
-     * key; stored on their own (block data, or no ACF) they are a row count or
-     * a layout list.
-     */
-    // The array items hold no statement a coverage driver records, so the mutants read as uncovered; `FieldTextTest` pins every type.
-    // @pest-mutate-ignore:RemoveArrayItem
-    private const CONTAINERS = ['repeater', 'flexible_content', 'group'];
 
     /** How deep sub-fields are followed, matching `Text::flatten()`. */
     // The line holds no statement a coverage driver records, so the mutants read as uncovered; `FieldTextTest` pins the depth.
@@ -70,19 +48,25 @@ final class FieldText
 
         // Turn the value into text by the field's type
         $type = $field['type'];
+        // Types whose stored value has no searchable text: IDs of media, posts and terms, flags, link and map arrays. The titles of linked posts and the names of linked terms are added by `Linked`, with the IDs that keep the copy current; inside a block or a container the IDs stay unread.
+        $skipped = ['image', 'file', 'gallery', 'true_false', 'link', 'google_map', 'relationship', 'post_object', 'taxonomy', 'acfe_taxonomy_terms'];
         // A type is a non-numeric word, so a loose comparison with these words matches only when the strict one does.
         // @pest-mutate-ignore:TrueToFalse
-        if (\in_array($type, self::SKIPPED, true)) {
+        if (\in_array($type, $skipped, true)) {
             return '';
         }
 
+        // Types that hold sub-fields. ACF loads them as rows keyed by sub-field key; stored on their own (block data, or no ACF) they are a row count or a layout list.
+        $containers = ['repeater', 'flexible_content', 'group'];
         // @pest-mutate-ignore:TrueToFalse
-        if (\in_array($type, self::CONTAINERS, true)) {
+        if (\in_array($type, $containers, true)) {
             return \is_array($value) && $depth < self::MAX_DEPTH ? self::rows($value, $depth + 1) : '';
         }
 
+        // Types whose stored value is a choice key
+        $choices = ['select', 'radio', 'button_group', 'checkbox'];
         // @pest-mutate-ignore:TrueToFalse
-        if (\in_array($type, self::CHOICES, true)) {
+        if (\in_array($type, $choices, true)) {
             $labels = self::labels(\is_array($field['choices'] ?? null) ? $field['choices'] : []);
 
             return array_map(static fn (string $item): string => $labels[$item] ?? $item, self::items($value));
@@ -180,9 +164,14 @@ final class FieldText
         foreach ($choices as $key => $label) {
             foreach (\is_array($label) ? $label : [$key => $label] as $item => $text) {
                 if (\is_scalar($text)) {
-                    // Array keys that look like integers become integers, and the closure's string return type turns a label into text, so the casts change no result.
+                    // An array key that looks like an integer becomes one with or without the cast, so it changes no result.
+                    // owner: @joshdaugherty, review: 2027-01-24
                     // @pest-mutate-ignore:RemoveStringCast
-                    $labels[(string) $item] = (string) $text;
+                    $item = (string) $item;
+                    // The string return type of the closure that reads a label turns it into text, so the cast changes no result.
+                    // owner: @joshdaugherty, review: 2027-01-24
+                    // @pest-mutate-ignore:RemoveStringCast
+                    $labels[$item] = (string) $text;
                 }
             }
         }

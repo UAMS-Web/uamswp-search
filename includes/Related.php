@@ -20,16 +20,17 @@ final class Related
     /**
      * The field on each page type that lists its providers.
      *
-     * @var array<string, string> ACF field names keyed by post type.
+     * @return array<string, string> ACF field names keyed by post type.
      */
-    // The array items hold no statement a coverage driver records, so the mutants read as uncovered; `RelatedTest` pins every entry.
-    // @pest-mutate-ignore:RemoveArrayItem
-    public const FIELDS = [
-        'location' => 'physician_locations',
-        'expertise' => 'physician_expertise',
-        'condition' => 'condition_physicians',
-        'treatment' => 'treatment_procedure_physicians',
-    ];
+    public static function provider_fields(): array
+    {
+        return [
+            'location' => 'physician_locations',
+            'expertise' => 'physician_expertise',
+            'condition' => 'condition_physicians',
+            'treatment' => 'treatment_procedure_physicians',
+        ];
+    }
 
     /**
      * Clean a stored field value into a list of post IDs.
@@ -42,10 +43,11 @@ final class Related
         $ids = [];
         // Keep each value that is a positive whole number
         foreach (\is_array($value) ? $value : [$value] as $id) {
-            // A digit string compares to 0 as its integer does, so the cast changes nothing.
-            // @pest-mutate-ignore:RemoveIntegerCast
-            if ((\is_int($id) || (\is_string($id) && ctype_digit($id))) && (int) $id > 0) {
-                $ids[] = (int) $id;
+            if (\is_int($id) || (\is_string($id) && ctype_digit($id))) {
+                $id = (int) $id;
+                if ($id > 0) {
+                    $ids[] = $id;
+                }
             }
         }
 
@@ -65,7 +67,7 @@ final class Related
     public static function fields(WP_Post $post): array
     {
         // Find the field that lists providers for this page type
-        $field = self::FIELDS[$post->post_type] ?? null;
+        $field = self::provider_fields()[$post->post_type] ?? null;
         if (! $field) {
             return [];
         }
@@ -120,7 +122,7 @@ final class Related
         $marker = '%'.$wpdb->esc_like('"provider_id":'.$id.',').'%';
         // List the page types that carry provider names
         $quoted = [];
-        foreach (array_keys(self::FIELDS) as $type) {
+        foreach (array_keys(self::provider_fields()) as $type) {
             $quoted[] = self::prepared('%s', $type);
         }
 

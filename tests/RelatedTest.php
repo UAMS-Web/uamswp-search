@@ -33,8 +33,7 @@ namespace UAMS_Search\Tests {
     /**
      * Mutation notes for `Related`: the mutants no unit test can tell from the original.
      *
-     * - `IncrementInteger`, `DecrementInteger` and `RemoveArrayItem` on `VERSION` and `FIELDS`: a coverage driver records no statement on a constant, so they read as uncovered; the constant test pins every value.
-     * - `RemoveIntegerCast` on the positive-ID check: a digit string compares to 0 as its integer does.
+     * - `IncrementInteger` and `DecrementInteger` on `VERSION`: a coverage driver records no statement on a constant, so they read as uncovered; the constant test pins the value.
      * - `TrueToFalse` and `FalseToTrue` on the field read: which read runs depends on whether ACF is loaded, and the unit stand-ins ignore the single and format flags; the integration suite pins both calls.
      * - `DecrementInteger` and `IncrementInteger` on the `array_fill()` start: `implode()` ignores keys.
      */
@@ -52,7 +51,7 @@ namespace UAMS_Search\Tests {
 
         public function test_the_four_page_types_map_to_their_provider_fields(): void
         {
-            self::assertSame(['location' => 'physician_locations', 'expertise' => 'physician_expertise', 'condition' => 'condition_physicians', 'treatment' => 'treatment_procedure_physicians'], Related::FIELDS);
+            self::assertSame(['location' => 'physician_locations', 'expertise' => 'physician_expertise', 'condition' => 'condition_physicians', 'treatment' => 'treatment_procedure_physicians'], Related::provider_fields());
             self::assertSame(1, Related::VERSION);
         }
 

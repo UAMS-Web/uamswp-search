@@ -133,7 +133,6 @@ final class Integration
             $args = [
                 's' => Cast::string($query->get('s')),
                 // `Query::run()` falls back to the current site, so naming it adds nothing.
-                // @pest-mutate-ignore:RemoveArrayItem
                 'site' => get_current_blog_id(),
                 'scope' => Config::scope(self::param('scope')),
                 'type' => self::param('type'),
@@ -285,7 +284,6 @@ final class Integration
         // Register the route, which answers with up to six matches
         register_rest_route('uams-search/v1', '/suggest', [
             // The route's method defaults to reading, so naming it adds nothing.
-            // @pest-mutate-ignore:RemoveArrayItem
             'methods' => 'GET',
             'permission_callback' => static fn (WP_REST_Request $request): bool => DB::ready() && Config::flag('live') && (Config::flag('enabled') || (is_user_logged_in() && $request->get_param('engine') === 'uams')),
             'args' => [
@@ -301,7 +299,6 @@ final class Integration
                 'scope' => ['type' => 'string', 'enum' => ['site', 'install', 'all']],
                 'type' => [
                     // A `sanitize_callback` is set, so WordPress skips the schema check on the type.
-                    // @pest-mutate-ignore:RemoveArrayItem
                     'type' => 'string',
                     'sanitize_callback' => 'sanitize_key',
                 ],
@@ -312,7 +309,6 @@ final class Integration
                     $out = Query::run([
                         's' => $request['s'],
                         // `Query::run()` falls back to the current site, so naming it adds nothing.
-                        // @pest-mutate-ignore:RemoveArrayItem
                         'site' => get_current_blog_id(),
                         'scope' => Config::scope($request->get_param('scope')),
                         // A missing type searches every type, as the empty string does, and a text that names no type does the same.
@@ -405,16 +401,19 @@ final class Integration
             echo '<p>Did you mean <a href="'.esc_url(self::url([
                 's' => $out['suggestion'],
                 // `url()` never carries a page of its own, so there is nothing to remove.
-                // @pest-mutate-ignore:RemoveArrayItem
                 'paged' => false,
             ])).'">'.esc_html($out['suggestion']).'</a>?</p>';
         }
 
+        // Read the page number. A default of 0 or 1 is the first page either way.
+        // owner: @joshdaugherty, review: 2027-01-24
+        // @pest-mutate-ignore:DecrementInteger
+        $page = Cast::int(get_query_var('paged', 1));
+
         // Say so and record the search when nothing matched
         if (! $out['total']) {
             echo '<p>No results found. Try fewer words or check the spelling.</p>';
-            // A string page compares as its number, and a default of 0 or 1 is the first page either way.
-            if (Cast::int(get_query_var('paged', 1)) <= 1) { // @pest-mutate-ignore:DecrementInteger
+            if ($page <= 1) {
                 Misses::record(get_search_query(false));
             }
         }
@@ -474,9 +473,14 @@ final class Integration
         if ($out['pages'] > 1) {
             $links = paginate_links([
                 'base' => str_replace('999999999', '%#%', self::url(['paged' => 999999999])),
-                // `paginate_links()` reads the same query variable, and a page of 0 or none is its first page, so the default and this key change no result.
-                // @pest-mutate-ignore:RemoveArrayItem,DecrementInteger
-                'current' => max(1, Cast::int(get_query_var('paged', 1))),
+                // `paginate_links()` reads the same query variable, so this key changes no result.
+                'current' => max(
+                    // `paginate_links()` takes a page of 0 as its first page, so a lower floor changes no result.
+                    // owner: @joshdaugherty, review: 2027-01-24
+                    // @pest-mutate-ignore:DecrementInteger
+                    1,
+                    $page
+                ),
                 'total' => $out['pages'],
                 'type' => 'list',
             ]);
@@ -533,7 +537,6 @@ final class Integration
         echo '<nav aria-label="Result type"><ul class="uams-search-filters"><li><a href="'.esc_url(self::url([
             'type' => false,
             // `url()` never carries a page of its own, so there is nothing to remove.
-            // @pest-mutate-ignore:RemoveArrayItem
             'paged' => false,
         ])).'"'.(self::param('type') === '' ? ' aria-current="true"' : '').'>All results</a></li>';
         foreach (Config::section('types') as $type => $boost) {

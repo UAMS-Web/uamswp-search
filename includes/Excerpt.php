@@ -40,9 +40,17 @@ final class Excerpt
             }
 
             // Slide a 30-word window to find the one with the most matches
-            // Counting the whole text, or one more word, adds a constant to the score of every window after this one, so the same window wins and the same source is chosen.
-            // @pest-mutate-ignore:UnwrapArraySlice,IncrementInteger
-            $score = array_sum(\array_slice($hits, 0, 30));
+            // Counting the whole text adds a constant to the score of every window after this one, so the same window wins and the same source is chosen.
+            // owner: @joshdaugherty, review: 2027-01-24
+            // @pest-mutate-ignore:UnwrapArraySlice
+            $score = array_sum(\array_slice(
+                $hits,
+                0,
+                // Counting one more word adds a constant in the same way.
+                // owner: @joshdaugherty, review: 2027-01-24
+                // @pest-mutate-ignore:IncrementInteger
+                30
+            ));
             $best = $score;
             $start = 0;
             // A loop that never reaches its end cannot be killed by a failing test, only by a timeout, which the mutation check does not count.

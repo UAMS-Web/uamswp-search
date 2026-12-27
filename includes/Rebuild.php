@@ -208,18 +208,31 @@ final class Rebuild
             $job['error'] = '';
             $started = microtime(true);
             $units = 0;
-            // The do-while body always runs once, so a floor of 0 and a floor of 1 both run exactly one unit.
-            // @pest-mutate-ignore:DecrementInteger
-            $limit = max(1, min(50, $limit));
-            // The ceiling mutants (9 and 11 seconds) differ only in runs longer than nine seconds, which no test waits for. The floor and the lower clamp are killed with a 0.6 second unit.
-            // @pest-mutate-ignore:DecrementInteger,IncrementInteger
-            $seconds = max(1, min(10, $seconds));
-            // The trailing annotation on the loop's closing line covers a tie between two clock readings, which cannot be built. The units boundary on that line is killed by the exact-limit test.
+            $limit = max(
+                // The do-while body always runs once, so a floor of 0 and a floor of 1 both run exactly one unit.
+                // owner: @joshdaugherty, review: 2027-01-24
+                // @pest-mutate-ignore:DecrementInteger
+                1,
+                min(50, $limit)
+            );
+            $seconds = max(1, min(
+                // A ceiling of 9 or 11 seconds differs only in runs longer than nine seconds, which no test waits for.
+                // owner: @joshdaugherty, review: 2027-01-24
+                // @pest-mutate-ignore:DecrementInteger,IncrementInteger
+                10,
+                $seconds
+            ));
             do {
                 // Stop before the server runs out of memory
                 $memory = wp_convert_hr_to_bytes(\ini_get('memory_limit'));
-                // A limit of 0 cannot be set, -1 means unlimited, real and tracked usage differ by less than one chunk, and a float tie cannot be built.
-                if ($memory > 0 && memory_get_usage(true) > $memory * 0.8) { // @pest-mutate-ignore:GreaterToGreaterOrEqual,TrueToFalse,DecrementInteger,IncrementInteger
+                // A limit of 0 cannot be set, and -1 means unlimited.
+                // owner: @joshdaugherty, review: 2027-01-24
+                // @pest-mutate-ignore:GreaterToGreaterOrEqual,DecrementInteger,IncrementInteger
+                $limited = $memory > 0;
+                // Real and tracked usage differ by less than one chunk, and a float tie cannot be built.
+                // owner: @joshdaugherty, review: 2027-01-24
+                // @pest-mutate-ignore:GreaterToGreaterOrEqual,TrueToFalse
+                if ($limited && memory_get_usage(true) > $memory * 0.8) {
                     throw new RuntimeException('The server is low on memory. Pause other work, then resume the rebuild.');
                 }
 
@@ -227,7 +240,11 @@ final class Rebuild
                 self::unit($job);
                 self::save($job);
                 $units++;
-            } while ($job['status'] === 'running' && $units < $limit && microtime(true) - $started < $seconds); // @pest-mutate-ignore:SmallerToSmallerOrEqual
+                // A tie between two clock readings cannot be built.
+                // owner: @joshdaugherty, review: 2027-01-24
+                // @pest-mutate-ignore:SmallerToSmallerOrEqual
+                $in_time = microtime(true) - $started < $seconds;
+            } while ($job['status'] === 'running' && $units < $limit && $in_time);
 
             return ['job' => $job, 'busy' => false];
         } catch (Throwable $throwable) {

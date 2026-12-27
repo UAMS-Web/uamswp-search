@@ -69,9 +69,13 @@ final class Plugin
         // Process the queue on schedule, logging any failure
         add_action('uams_search_queue', static function (): void {
             try {
-                // The 15 second budget against 14 or 16 differs only in runs longer than fourteen seconds, which no test waits for. The entry limit on the same line is killed by the fifteen-entry test.
-                // @pest-mutate-ignore:DecrementInteger,IncrementInteger
-                Queue::process(15, 15);
+                Queue::process(
+                    15,
+                    // The 15 second budget against 14 or 16 differs only in runs longer than fourteen seconds, which no test waits for.
+                    // owner: @joshdaugherty, review: 2027-01-24
+                    // @pest-mutate-ignore:DecrementInteger,IncrementInteger
+                    15
+                );
             } catch (Throwable $throwable) {
                 error_log('UAMS Search: '.$throwable->getMessage());
             }

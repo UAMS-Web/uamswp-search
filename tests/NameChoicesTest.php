@@ -54,7 +54,7 @@ namespace UAMS_Search\Tests {
      * - `array_fill()`'s first key in `lookup()` (`IncrementInteger`, `DecrementInteger`): only the values reach `implode()`.
      * - The string casts in `lookup()`, `strings()` and `lists()` (`RemoveStringCast`): a list key that is a numeric string is an integer already, and without `strict_types` a scalar passed to `trim()` is converted the same way.
      * - `array_values()` before `natcasesort()` in `lists()` (`UnwrapArrayValues`): the final `array_values()` renumbers the sorted list either way.
-     * - The offset test of the `while` in `field_label()` (`NotIdenticalToIdentical`, `FalseToTrue`, `DecrementInteger`): each makes the loop search the same underscore forever, so the run times out, which is unverified rather than killed.
+     * - The offset of the `while` in `field_label()` (`DecrementInteger`): it makes the loop search the same underscore forever, so the run times out, which is unverified rather than killed.
      */
     final class NameChoicesTest extends TestCase
     {
