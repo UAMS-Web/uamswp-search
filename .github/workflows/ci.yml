@@ -43,7 +43,9 @@ jobs:
   checks:
     uses: UAMS-Web/uams-ci-workflows/.github/workflows/ci.yml@v0.28.2
     with:
-      linux-only: true
+      # The unit tests run on Linux, Windows and macOS; the chain decides which other jobs do
+      # (UAMS-Web/uams-claude-skills#1387).
+      linux-only: false
       # The changed-tests job (on by default since v0.28.0) compares `tests/Unit` unless told otherwise, and this repository
       # keeps its Pest unit tests directly in `tests/`, which run without WordPress or a database. `tests/Integration` sits
       # under it and needs both, so its line in the report for a changed integration test means nothing; the job reports and never gates.
