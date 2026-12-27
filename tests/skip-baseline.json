@@ -1,5 +1,5 @@
 {
   "bands": {
-    "suite": { "expected": 1, "why": "PdfTest skips one case when Poppler is not installed." }
+    "suite": { "expected": 9, "why": "Windows skips nine cases, measured on windows-latest: eight in PdfTest and one in PdfTimeLimitTest that need a shell script, a POSIX folder or POSIX signals. Linux and macOS run all nine and skip one, in PdfProcessTest, because Poppler is not installed there. The count is shared by the three systems, so it is the Windows one (#407).", "owner": "@joshdaugherty", "review": "2027-01-24" }
   }
 }
