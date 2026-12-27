@@ -7,8 +7,9 @@ name: CI
 # the call and fails unless it reports `success`; do not rename `CI` or the `checks` job without changing `needs:`.
 # The called jobs check out this repository, so it carries `.github/actions/setup/action.yml`, the synced
 # `.claude/skills` scripts, the Composer scripts `test:pint`, `test:refactor`, `stan` and `test`, and
-# `tests/skip-baseline.json`. The download-archive check stays its own workflow, `download-archive.yml`. The WordPress
-# integration suite is the `integration` job beside the call, and `CI` `needs:` it too.
+# `tests/skip-baseline.json`. The download-archive check runs in the chain, so a failure fails `CI`
+# (UAMS-Web/uams-claude-skills#1227, #394). The WordPress integration suite is the `integration` job beside the call,
+# and the browser component suites the `browser` job (#393); `CI` `needs:` both.
 
 on:
   pull_request:
@@ -64,6 +65,9 @@ jobs:
         done < <(find . -name '*.php' -not -path './vendor/*' -not -path './tests/*' -not -path './node_modules/*' -not -path './.claude/*' -not -path './.agents/*' -not -path './.cursor/*' -print0)
         echo "Linted $count files"
         if [ "$count" -eq 0 ]; then echo "::error::No PHP files found to lint"; exit 1; fi
+      # The repository has no scripts/check-download-archive.mjs, so the call runs the synced skill's script.
+      download-archive: true
+      download-archive-command: node .claude/skills/download-archive-check/check-download-archive.mjs --allow scripts/pdf-worker.php
 
   # The WordPress integration suite (#107): PHPUnit 9.6 from tests/Integration's own Composer setup, over wp-phpunit, against a
   # real database and a WordPress core download, on single site and multisite. The shared chain does not run it. The plugin
@@ -128,11 +132,41 @@ jobs:
         # PCOV reads only the directory it is told to, and a bare run reported 0.00% for every file.
         run: php -d pcov.enabled=1 -d pcov.directory="$GITHUB_WORKSPACE" tests/Integration/vendor/bin/phpunit --configuration tests/Integration/phpunit.xml --coverage-text --colors=never
 
+  # The four browser component suites (#393): each renders a component with fake data and drives it in Chromium with
+  # axe. `test:browser` overwrites the tracked `docs/search-preview.png`; the last step puts it back, and nothing here
+  # commits or uploads it.
+  browser:
+    name: Browser components
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/setup
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - run: npx playwright install --with-deps chromium
+
+      - run: npm run test:browser
+      - run: npm run test:rebuild-browser
+      - run: npm run test:provider-browser
+      - run: npm run test:location-browser
+
+      - name: Discard the screenshot the run wrote
+        if: always()
+        run: git checkout -- docs/search-preview.png
+
   # The one check a ruleset requires from this workflow. Keep `needs:` naming the call;
   # scripts/check-templates.mjs in UAMS-Web/uams-claude-skills checks it.
   ci:
     name: CI
-    needs: [checks, integration]
+    needs: [checks, integration, browser]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
