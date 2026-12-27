@@ -54,6 +54,9 @@ jobs:
       # under `includes/` is added to both lists, or it is not mutated.
       mutate-paths: includes/Admin.php includes/autoload.php includes/CardFields.php includes/Config.php includes/DB.php includes/Database.php includes/Excerpt.php includes/Extractor.php includes/FieldText.php includes/Filters.php includes/helpers.php includes/Misses.php includes/NameChoices.php includes/Pdf.php includes/Phonetic.php includes/Query.php includes/Queue.php includes/Related.php includes/Result.php includes/SiteNames.php includes/Stemmer.php includes/Suggestions.php includes/Text.php includes/Time.php
       mutate-ignore: true
+      # Naming paths replaces the script's default, which finds only `tests` here, so both are listed. Nearly every marker
+      # is under `includes` (#390).
+      mutate-ignore-paths: includes tests
       global-test-symbols: false
       floor-lint: true
       floor-lint-php: '8.2'
@@ -66,6 +69,8 @@ jobs:
         echo "Linted $count files"
         if [ "$count" -eq 0 ]; then echo "::error::No PHP files found to lint"; exit 1; fi
       # The repository has no scripts/check-download-archive.mjs, so the call runs the synced skill's script.
+      # `scripts/pdf-worker.php` is runtime code: `includes/Pdf.php` starts it to read a PDF with a time limit, so the download
+      # must carry it (#391).
       download-archive: true
       download-archive-command: node .claude/skills/download-archive-check/check-download-archive.mjs --allow scripts/pdf-worker.php
 
