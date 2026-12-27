@@ -182,7 +182,7 @@ namespace UAMS_Search\Tests {
     use WP_Term;
 
     /**
-     * Pins for what the indexer reads from a post (#5). WordPress functions are stood in; a PDF is read from the cache of an unchanged file, so the worker itself is covered by `PdfTest`.
+     * Pins for what the indexer reads from a post (#5). WordPress functions are stood in; a PDF is read from the cache of an unchanged file, so the worker itself is covered by `PdfWorkerTest`.
      *
      * Accepted equivalents, annotated in `Extractor.php` with their reasons: the strict comparison of an attachment's status (a status is a non-numeric word), the key of a field that does not start with `field_`, and the string casts of integer keys.
      */

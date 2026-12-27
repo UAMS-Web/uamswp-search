@@ -44,6 +44,9 @@ jobs:
     uses: UAMS-Web/uams-ci-workflows/.github/workflows/ci.yml@v0.28.2
     with:
       linux-only: true
+      # Pest runs on Windows and macOS as well (#407). `linux-only` stays true for the other jobs: the marker check refuses, on Windows,
+      # the `@pest-mutate-ignore` markers in `includes/` that end a code line.
+      all-platform-jobs: pest
       # The changed-tests job (on by default since v0.28.0) compares `tests/Unit` unless told otherwise, and this repository
       # keeps its Pest unit tests directly in `tests/`, which run without WordPress or a database. `tests/Integration` sits
       # under it and needs both, so its line in the report for a changed integration test means nothing; the job reports and never gates.

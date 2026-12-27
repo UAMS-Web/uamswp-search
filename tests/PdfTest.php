@@ -139,50 +139,6 @@ namespace UAMS_Search\Tests {
             }
         }
 
-        public function test_poppler_extracts_real_pdf(): void
-        {
-            $bin = Pdf::binary('pdftotext');
-            if (! $bin) {
-                self::markTestSkipped('Poppler is not installed');
-            }
-
-            $text = Pdf::process([$bin, '-enc', 'UTF-8', __DIR__.'/../fixtures/text.pdf', '-'], 5);
-            self::assertStringContainsString('Cardiology PDF sentinel', $text);
-        }
-
-        public function test_bundled_php_parser_extracts_real_pdf(): void
-        {
-            $text = Pdf::process([PHP_BINARY, '-d', 'display_errors=stderr', '-d', 'error_reporting='.(E_ALL & ~E_DEPRECATED), __DIR__.'/../scripts/pdf-worker.php', __DIR__.'/../fixtures/text.pdf'], 5);
-            self::assertStringContainsString('Cardiology PDF sentinel', $text);
-            self::assertStringNotContainsString('Deprecated', $text);
-        }
-
-        public function test_image_only_pdf_has_no_text(): void
-        {
-            $text = Pdf::process([PHP_BINARY, '-d', 'display_errors=stderr', '-d', 'error_reporting='.(E_ALL & ~E_DEPRECATED), __DIR__.'/../scripts/pdf-worker.php', __DIR__.'/../fixtures/scanned.pdf'], 5);
-            self::assertSame('', trim($text));
-        }
-
-        public function test_timeout_actually_stops_child(): void
-        {
-            $start = microtime(true);
-            try {
-                Pdf::process([PHP_BINARY, '-r', 'usleep(3000000); echo "too late";'], 1);
-                self::fail('Child was not stopped');
-            } catch (RuntimeException $runtimeException) {
-                self::assertStringContainsString('timed out', $runtimeException->getMessage());
-            }
-
-            self::assertLessThan(2.5, microtime(true) - $start);
-        }
-
-        public function test_memory_failure_does_not_kill_parent(): void
-        {
-            $this->expectException(RuntimeException::class);
-            $this->expectExceptionMessage('PDF extractor failed');
-            Pdf::process([PHP_BINARY, '-d', 'memory_limit=16M', '-d', 'display_errors=stderr', '-r', '$s = str_repeat("x", 64 * 1024 * 1024);'], 5);
-        }
-
         public function test_a_missing_file_is_refused(): void
         {
             $GLOBALS['uams_test_attached'] = __DIR__.'/../fixtures/does-not-exist.pdf';
@@ -269,17 +225,6 @@ namespace UAMS_Search\Tests {
             }
         }
 
-        public function test_too_much_error_output_stops_the_command(): void
-        {
-            $this->expectExceptionMessage('PDF extraction output limit exceeded');
-            Pdf::process([PHP_BINARY, '-r', 'fwrite(STDERR, str_repeat("x", 70000)); usleep(3000000);'], 10);
-        }
-
-        public function test_a_clean_exit_returns_what_the_command_printed(): void
-        {
-            self::assertSame('hello', Pdf::process([PHP_BINARY, '-r', 'echo "hello";'], 5));
-        }
-
         public function test_a_missing_uploads_folder_refuses_every_file(): void
         {
             $GLOBALS['uams_test_uploads'] = __DIR__.'/../fixtures/no-such-folder';
@@ -354,89 +299,6 @@ namespace UAMS_Search\Tests {
             } finally {
                 putenv('PATH='.$path);
             }
-        }
-
-        public function test_a_command_that_cannot_start_is_reported(): void
-        {
-            // proc_open warns when the program is missing; the warning is part of what is pinned here
-            $warning = '';
-            set_error_handler(static function (int $no, string $msg) use (&$warning): bool {
-                $warning = $msg;
-
-                return true;
-            });
-            try {
-                Pdf::process(['/no/such/uams-search-program'], 5);
-                self::fail('A program that cannot start must raise.');
-            } catch (RuntimeException $runtimeException) {
-                self::assertSame('Could not start PDF extractor', $runtimeException->getMessage());
-            } finally {
-                restore_error_handler();
-            }
-
-            self::assertNotSame('', $warning);
-        }
-
-        public function test_the_worker_exits_with_1_without_a_readable_file_argument(): void
-        {
-            $worker = __DIR__.'/../scripts/pdf-worker.php';
-            $none = $this->worker([PHP_BINARY, $worker]);
-            self::assertSame(1, $none['exit']);
-            self::assertSame('', $none['out'].$none['err']);
-
-            $missing = $this->worker([PHP_BINARY, $worker, __DIR__.'/../fixtures/does-not-exist.pdf']);
-            self::assertSame(1, $missing['exit']);
-            self::assertSame('', $missing['out'].$missing['err']);
-
-            $empty = $this->worker([PHP_BINARY, $worker, '']);
-            self::assertSame(1, $empty['exit']);
-        }
-
-        public function test_the_worker_reports_a_corrupt_pdf_on_standard_error_and_exits_with_1(): void
-        {
-            $file = sys_get_temp_dir().'/uams-search-corrupt-'.bin2hex(random_bytes(4)).'.pdf';
-            file_put_contents($file, 'this is not a PDF');
-            try {
-                $run = $this->worker([PHP_BINARY, '-d', 'display_errors=stderr', '-d', 'error_reporting='.(E_ALL & ~E_DEPRECATED), __DIR__.'/../scripts/pdf-worker.php', $file]);
-            } finally {
-                unlink($file);
-            }
-
-            self::assertSame(1, $run['exit']);
-            self::assertSame('', $run['out']);
-            self::assertNotSame('', $run['err']);
-        }
-
-        public function test_the_worker_prints_the_text_of_a_pdf_and_exits_with_0(): void
-        {
-            $run = $this->worker([PHP_BINARY, '-d', 'display_errors=stderr', '-d', 'error_reporting='.(E_ALL & ~E_DEPRECATED), __DIR__.'/../scripts/pdf-worker.php', __DIR__.'/../fixtures/text.pdf']);
-            self::assertSame(0, $run['exit']);
-            self::assertStringContainsString('Cardiology PDF sentinel', $run['out']);
-            self::assertSame('', $run['err']);
-        }
-
-        public function test_extraction_refuses_to_run_where_proc_open_is_disabled(): void
-        {
-            // A child PHP with proc_open disabled loads the class and calls it, as a locked-down host would
-            $code = 'require '.var_export(realpath(__DIR__.'/../includes/autoload.php'), true).';'
-                .('try { '.Pdf::class.'::process(["x"], 1); echo "no error"; } catch (RuntimeException $e) { echo $e->getMessage(); }');
-            $run = $this->worker([PHP_BINARY, '-d', 'disable_functions=proc_open', '-r', $code]);
-            self::assertSame(0, $run['exit']);
-            self::assertSame('PDF extraction requires proc_open for enforced time and memory limits', $run['out']);
-        }
-
-        public function test_the_worker_script_prints_the_text_when_included_in_this_process(): void
-        {
-            // Covers the script's own lines, which a child process cannot report back
-            $argv = ['pdf-worker.php', __DIR__.'/../fixtures/text.pdf'];
-            ob_start();
-            try {
-                include __DIR__.'/../scripts/pdf-worker.php';
-            } finally {
-                $text = (string) ob_get_clean();
-            }
-
-            self::assertStringContainsString('Cardiology PDF sentinel', $text);
         }
 
         // --- pins added for the Linux mutation record (#192) ------------------
@@ -628,83 +490,6 @@ namespace UAMS_Search\Tests {
             $this->on_path($dir);
 
             self::assertSame($dir.'/uams-search-fake-program', Pdf::binary('uams-search-fake-program'));
-        }
-
-        public function test_the_command_gets_no_input_and_sees_the_end_of_it(): void
-        {
-            // A program that reads its input to the end only finishes when the pipe to it is closed
-            self::assertSame('done', Pdf::process([PHP_BINARY, '-r', 'stream_get_contents(STDIN); echo "done";'], 5));
-        }
-
-        public function test_a_failure_reports_the_first_500_characters_of_the_error_output(): void
-        {
-            try {
-                Pdf::process([PHP_BINARY, '-r', 'fwrite(STDERR, "A".str_repeat("b", 599)); usleep(200000); exit(1);'], 5);
-                self::fail('A non-zero exit must raise.');
-            } catch (RuntimeException $runtimeException) {
-                self::assertSame('PDF extractor failed: A'.str_repeat('b', 499), $runtimeException->getMessage());
-            }
-        }
-
-        public function test_error_output_from_several_reads_adds_up_to_the_limit(): void
-        {
-            try {
-                Pdf::process([PHP_BINARY, '-r', 'fwrite(STDERR, str_repeat("x", 40000)); usleep(300000); fwrite(STDERR, str_repeat("x", 40000)); usleep(3000000);'], 4);
-                self::fail('80000 bytes of error output is over the limit.');
-            } catch (RuntimeException $runtimeException) {
-                self::assertSame('PDF extraction output limit exceeded', $runtimeException->getMessage());
-            }
-        }
-
-        public function test_error_output_is_limited_to_65536_bytes_exactly(): void
-        {
-            self::assertSame('ok', Pdf::process([PHP_BINARY, '-r', 'fwrite(STDERR, str_repeat("x", 65536)); usleep(300000); echo "ok";'], 5));
-
-            $this->expectExceptionMessage('PDF extraction output limit exceeded');
-            Pdf::process([PHP_BINARY, '-r', 'fwrite(STDERR, str_repeat("x", 65537)); usleep(300000); echo "ok";'], 5);
-        }
-
-        public function test_output_is_limited_to_16_mebibytes_exactly(): void
-        {
-            $limit = 16 * 1024 * 1024;
-            self::assertSame($limit, \strlen(Pdf::process([PHP_BINARY, '-r', 'echo str_repeat("x", 16 * 1024 * 1024); usleep(300000);'], 20)));
-
-            $this->expectExceptionMessage('PDF extraction output limit exceeded');
-            Pdf::process([PHP_BINARY, '-r', 'echo str_repeat("x", 16 * 1024 * 1024 + 1); usleep(300000);'], 20);
-        }
-
-        public function test_a_command_that_ignores_the_gentle_signals_is_still_stopped_at_the_limit(): void
-        {
-            $this->posix_dir();
-            $start = microtime(true);
-            try {
-                // The shell ignores the signals a lower or higher number than 9 would send, so only a kill ends it
-                Pdf::process(['/bin/sh', '-c', 'trap "" 8 10 15; sleep 4'], 1);
-                self::fail('The command must be stopped.');
-            } catch (RuntimeException $runtimeException) {
-                self::assertSame('PDF extraction timed out', $runtimeException->getMessage());
-            }
-
-            self::assertLessThan(2.5, microtime(true) - $start);
-        }
-
-        /**
-         * Run a command to the end and return its exit code and both output streams.
-         *
-         * @param  list<string>  $command
-         * @return array{exit: int, out: string, err: string}
-         */
-        private function worker(array $command): array
-        {
-            $pipes = [];
-            $proc = proc_open($command, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
-            self::assertIsResource($proc);
-            $out = (string) stream_get_contents($pipes[1]);
-            $err = (string) stream_get_contents($pipes[2]);
-            fclose($pipes[1]);
-            fclose($pipes[2]);
-
-            return ['exit' => proc_close($proc), 'out' => $out, 'err' => $err];
         }
     }
 }
