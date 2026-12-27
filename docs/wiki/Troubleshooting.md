@@ -85,6 +85,12 @@ These appear under **Reports > Failed Items and PDFs Without Text**. See [PDFs](
 
 **Fix:** ask the host to allow `proc_open`. Without it, no PDF can be extracted.
 
+### `PDF extraction needs a writable temporary folder`
+
+**Cause:** PHP could not create a file in the server's temporary folder. The extractor writes its text there, and the file is deleted when it ends.
+
+**Fix:** ask the host to make the folder PHP uses (`sys_get_temp_dir()`) writable, or to set `sys_temp_dir`.
+
 ### `PDF fallback needs an executable PHP CLI; set uams_search_php_binary.`
 
 **Cause:** Poppler's `pdftotext` is missing or failed, and no PHP CLI was found for the fallback parser.

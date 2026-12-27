@@ -150,8 +150,9 @@ final class Pdf
      * @param  int  $timeout  Seconds the command may run.
      * @return string Standard output.
      *
-     * @throws RuntimeException When the command cannot start, prints too
-     *                          much, runs too long or exits with an error.
+     * @throws RuntimeException When no temporary file can be made, or the
+     *                          command cannot start, prints too much, runs too
+     *                          long or exits with an error.
      */
     public static function process(
         array $command,
@@ -162,34 +163,31 @@ final class Pdf
             throw new RuntimeException('PDF extraction requires proc_open for enforced time and memory limits');
         }
 
-        // Start the command with pipes for input, output and errors
+        // Start the command with its output and errors going to temporary files
+        // A pipe holds little and PHP on Windows waits on an empty one, so a command that filled one while the other was read would hang past every limit. A file never makes either side wait. PHP deletes both files when this method ends.
+        $out = self::temporary_file();
+        $err = self::temporary_file();
         $pipes = [];
-        $proc = proc_open($command, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+        $proc = proc_open($command, [0 => ['pipe', 'r'], 1 => $out, 2 => $err], $pipes);
         if (! \is_resource($proc)) {
             throw new RuntimeException('Could not start PDF extractor');
         }
 
-        // Close the input and read the output without blocking
+        // Close the input, so a command that reads it sees its end
         fclose($pipes[0]);
-        stream_set_blocking($pipes[1], false);
-        stream_set_blocking($pipes[2], false);
         $start = microtime(true);
-        $out = '';
-        $err = '';
         // Only compared with 0 below, and the loop sets the real code before it ends.
         // @pest-mutate-ignore:DecrementInteger,IncrementInteger
         $exit = -1;
-        // Collect the output until the command ends
-        // The cleanup below closes each pipe in a loop over a list of both, and `proc_close()` closes whatever is still open, so an empty list, or one pipe fewer, changes nothing. A marker on the loop itself does not reach its own mutator, so this one sits on the block that holds it.
-        // @pest-mutate-ignore:ForeachEmptyIterable,RemoveArrayItem
+        // Watch the command until it ends
         try {
             // Removing the pause between reads makes the loop spin without changing what it reads.
             // @pest-mutate-ignore:RemoveFunctionCall
             do {
-                $out .= stream_get_contents($pipes[1]);
-                $err .= stream_get_contents($pipes[2]);
+                // Ask whether the command has ended before measuring, so the last thing it wrote is measured too
+                $status = proc_get_status($proc);
                 // Stop when the output grows past the limit
-                if (\strlen($out) > 16 * 1024 * 1024 || \strlen($err) > 65536) {
+                if (self::written($out) > 16 * 1024 * 1024 || self::written($err) > 65536) {
                     throw new RuntimeException('PDF extraction output limit exceeded');
                 }
 
@@ -201,14 +199,10 @@ final class Pdf
                 }
 
                 // Finish when the command has ended
-                $status = proc_get_status($proc);
                 // Carrying on after the command has ended repeats this check until the time limit raises, so each call runs to its own limit and the mutant ends as a timeout.
                 // @pest-mutate-ignore:BreakToContinue
                 if (! $status['running']) {
                     $exit = $status['exitcode'];
-                    // Output written between the last read above and the command's exit is picked up here, and a test cannot place a write inside that window.
-                    // @pest-mutate-ignore:IncrementInteger
-                    $out .= stream_get_contents($pipes[1]);
                     break;
                 }
 
@@ -223,13 +217,7 @@ final class Pdf
                 proc_terminate($proc, 9);
             }
 
-            // Close the pipes and collect the exit code
-            // `proc_close()` closes any pipe still open, so closing them first changes nothing.
-            // @pest-mutate-ignore:RemoveFunctionCall
-            foreach ([$pipes[1], $pipes[2]] as $pipe) {
-                fclose($pipe);
-            }
-
+            // Wait for the command to end and collect the exit code
             $closed = proc_close($proc);
             // From PHP 8.3 `proc_close()` returns the code `proc_get_status()` already reported, so reading it again, or reading it when the status held a real code, gives the same number.
             // @pest-mutate-ignore:TernaryNegated,SmallerToGreaterOrEqual,SmallerToSmallerOrEqual,DecrementInteger,IncrementInteger
@@ -238,9 +226,51 @@ final class Pdf
 
         // Report a failure with the start of its error output
         if ($exit !== 0) {
-            throw new RuntimeException('PDF extractor failed: '.mb_substr(Text::plain($err), 0, 500));
+            throw new RuntimeException('PDF extractor failed: '.mb_substr(Text::plain(self::contents($err)), 0, 500));
         }
 
-        return $out;
+        return self::contents($out);
+    }
+
+    /**
+     * Open an empty temporary file, which PHP deletes when it is closed.
+     *
+     * @return resource The open file.
+     *
+     * @throws RuntimeException When the server's temporary folder takes no file.
+     */
+    private static function temporary_file()
+    {
+        $file = tmpfile();
+        if (! \is_resource($file)) {
+            throw new RuntimeException('PDF extraction needs a writable temporary folder');
+        }
+
+        return $file;
+    }
+
+    /**
+     * How much a command has written to a file so far.
+     *
+     * @param  resource  $file  The file the command writes to.
+     * @return int Size in bytes.
+     */
+    private static function written($file): int
+    {
+        return Cast::int(fstat($file)['size'] ?? null);
+    }
+
+    /**
+     * Read a file a command has written, from its start.
+     *
+     * @param  resource  $file  The file the command wrote to.
+     * @return string The whole contents.
+     */
+    private static function contents($file): string
+    {
+        // The command shares this handle and leaves it at the end of what it wrote
+        rewind($file);
+
+        return (string) stream_get_contents($file);
     }
 }
