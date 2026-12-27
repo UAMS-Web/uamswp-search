@@ -46,42 +46,28 @@
     "operator": "IncrementInteger",
     "ordinal": 1,
     "line_text": "$seconds = Cast::int($assoc['seconds'] ?? 45);",
-    "reason": "The seconds budget changes only how long a run may last, which no test waits for."
+    "reason": "A default of 44 or 46 seconds differs only in a run that long, which no test waits for."
   },
   {
     "class": "CLI",
     "operator": "DecrementInteger",
     "ordinal": 1,
     "line_text": "$seconds = Cast::int($assoc['seconds'] ?? 45);",
-    "reason": "The seconds budget changes only how long a run may last, which no test waits for."
+    "reason": "A default of 44 or 46 seconds differs only in a run that long, which no test waits for."
   },
   {
     "class": "CLI",
     "operator": "IncrementInteger",
     "ordinal": 1,
     "line_text": "$seconds = min(240, $seconds);",
-    "reason": "The seconds budget changes only how long a run may last, which no test waits for."
+    "reason": "A cap of 239 or 241 seconds differs only in a run that long, which no test waits for."
   },
   {
     "class": "CLI",
     "operator": "DecrementInteger",
     "ordinal": 1,
     "line_text": "$seconds = min(240, $seconds);",
-    "reason": "The seconds budget changes only how long a run may last, which no test waits for."
-  },
-  {
-    "class": "CLI",
-    "operator": "IncrementInteger",
-    "ordinal": 1,
-    "line_text": "$seconds = max(1, $seconds);",
-    "reason": "The seconds budget changes only how long a run may last, which no test waits for."
-  },
-  {
-    "class": "CLI",
-    "operator": "DecrementInteger",
-    "ordinal": 1,
-    "line_text": "$seconds = max(1, $seconds);",
-    "reason": "The seconds budget changes only how long a run may last, which no test waits for."
+    "reason": "A cap of 239 or 241 seconds differs only in a run that long, which no test waits for."
   },
   {
     "class": "CLI",

@@ -77,7 +77,7 @@ namespace UAMS_Search\Tests\Integration {
      * The `wp uams-search` commands, run through the command class with WP-CLI's output captured.
      *
      * Mutants no test can tell apart, each annotated in `includes/CLI.php` with its reason: `(int)` casts that an int parameter or `Query` repeats, the
-     * seconds budget of `process-queue` (default, clamp and casts, which differ only in how long a run may last), loose against strict `in_array()` on an
+     * default and the cap of the seconds budget of `process-queue` one second either way (which differ only in runs that long), loose against strict `in_array()` on an
      * int site, and a made-up default type that `Query` ignores. The class closes on a macOS hand-mutation record (Linux follow-up #208).
      */
     final class CLITest extends IntegrationTestCase
@@ -441,6 +441,44 @@ namespace UAMS_Search\Tests\Integration {
 
             $this->assertSame(100, json_decode(WP_CLI::$logged[0], true)['processed']);
             $this->assertSame(1, (int) $wpdb->get_var("SELECT COUNT(*) FROM `$table`"), 'One entry is left for the next run');
+            $wpdb->query("DELETE FROM `$table`");
+        }
+
+        /** @return array<string, array{string}> */
+        public static function budgets_of_one_second_or_less(): array
+        {
+            return ['zero' => ['0'], 'one' => ['1'], 'negative' => ['-3']];
+        }
+
+        /**
+         * @dataProvider budgets_of_one_second_or_less
+         */
+        public function test_process_queue_stops_after_one_second_when_asked_for_one_or_less(string $seconds): void
+        {
+            global $wpdb;
+            $table = DB::table('queue');
+            $wpdb->query("DELETE FROM `$table`");
+            foreach (range(910001, 910006) as $id) {
+                Queue::push($id);
+            }
+
+            // Each entry leaves the queue through one delete, so this makes every entry take 0.6 seconds
+            $slow = static function (string $sql) use ($table): string {
+                if (str_starts_with($sql, "DELETE FROM `$table` WHERE site_id=")) {
+                    usleep(600000);
+                }
+
+                return $sql;
+            };
+            add_filter('query', $slow);
+            try {
+                (new CLI)->process_queue([], ['seconds' => $seconds]);
+            } finally {
+                remove_filter('query', $slow);
+            }
+
+            $this->assertSame(['processed' => 2, 'failed' => 0, 'busy' => false], json_decode(WP_CLI::$logged[0], true), 'A one second budget allows two entries');
+            $this->assertSame(4, (int) $wpdb->get_var("SELECT COUNT(*) FROM `$table`"), 'The rest wait for the next run');
             $wpdb->query("DELETE FROM `$table`");
         }
 

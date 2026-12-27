@@ -12,8 +12,6 @@ final class FieldText
     // @pest-mutate-ignore:IncrementInteger,DecrementInteger
     public const VERSION = 2;
 
-
-
     /** How deep sub-fields are followed, matching `Text::flatten()`. */
     // The line holds no statement a coverage driver records, so the mutants read as uncovered; `FieldTextTest` pins the depth.
     // @pest-mutate-ignore:IncrementInteger,DecrementInteger

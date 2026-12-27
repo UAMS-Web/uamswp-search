@@ -72,17 +72,15 @@ final class CLI
         array $assoc
     ): void {
         $this->guard(function () use ($assoc): void {
-            // Read the time budget, 45 seconds unless the option says otherwise. It changes only how long a run may last, which no test waits for.
+            // Read the time budget, 45 seconds unless the option says otherwise. A default of 44 or 46 differs only in a run that long, which no test waits for.
             // owner: @joshdaugherty, review: 2027-01-24
-            // @pest-mutate-ignore:CoalesceRemoveLeft,DecrementInteger,IncrementInteger
+            // @pest-mutate-ignore:DecrementInteger,IncrementInteger
             $seconds = Cast::int($assoc['seconds'] ?? 45);
-            // Cap the budget at 240 seconds, which no test waits for either
+            // Cap the budget at 240 seconds. A cap of 239 or 241 differs only in a run that long, which no test waits for.
             // owner: @joshdaugherty, review: 2027-01-24
-            // @pest-mutate-ignore:DecrementInteger,IncrementInteger,MinToMax
+            // @pest-mutate-ignore:DecrementInteger,IncrementInteger
             $seconds = min(240, $seconds);
-            // Keep the budget at one second or more, which changes only how long a run may last
-            // owner: @joshdaugherty, review: 2027-01-24
-            // @pest-mutate-ignore:DecrementInteger,IncrementInteger,MaxToMin
+            // Keep the budget at one second or more
             $seconds = max(1, $seconds);
             // Process the queue within the limits
             $stats = Queue::process(Cast::int($assoc['limit'] ?? 100), $seconds);
