@@ -24,14 +24,14 @@ description: >-
 2. Add the `.gitattributes` line below.
 3. Wire the check into the pre-merge check, in the same change as the first entry (see Running the check).
 
-The sync never writes `docs/` or `.gitattributes`, so both are the repository's own after the copy.
+The sync never writes `docs/`, and in `.gitattributes` it only appends the `export-ignore` lines the `spell-check` skill describes, where a repository receives those. So the log and its line are the repository's own after the copy.
 
 ## The convention the check enforces
 
 - An entry heading is `## YYYY-MM-DD`, a space and a short title.
 - Entries run oldest first, so a new entry is appended to the end of the file. Appending is what writing an entry naturally does, and a convention that forbids it drifts: one repository found six entries out of order before anyone looked, then reversed its order to match the action.
 - One blank line sits above every entry heading.
-- A fenced block is not an entry. The skeleton shows the entry shape inside a fence.
+- A fenced block is not an entry. The skeleton shows the entry shape inside a fence. A fence that is never closed hides every entry below it, so the check exits 2 and names its line.
 
 An existing log that is dated newest first, undated, or keyed by number is not migrated by this skill. The checker reads only `## YYYY-MM-DD` headings; a log in another shape keeps its own check. A log in two shapes is not covered by either: a `## ` heading outside a fence that is not dated, above or below the first dated entry, fails the check with exit 2, and the message says how many headings it read and how many it skipped. The one exemption is the skeleton's own `## How to add an entry` section, matched by its exact text.
 

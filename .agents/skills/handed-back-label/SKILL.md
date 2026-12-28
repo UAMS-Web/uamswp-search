@@ -47,7 +47,7 @@ Use exactly that path. A repository that already has the workflow under another 
 
 ## The drift check
 
-Nothing keeps the copy and the template together after that: a hand edit to the copy, or a template change the copy never received, goes unnoticed. The check notices:
+Between two syncs nothing keeps the copy and the template together: a hand edit to the copy, or a template change the copy has not received, goes unnoticed. The check notices:
 
 ```bash
 node .claude/skills/handed-back-label/scripts/check-handed-back-workflow.mjs
@@ -73,6 +73,6 @@ Give it no `requires`: the runner reports a job whose `requires` path is absent 
 
 **To change the workflow**, change the template in `UAMS-Web/uams-claude-skills`, under `shared/`, and copy it into `.github/workflows/clear-handed-back.yml` in that same pull request (this repository carries the workflow too). Nothing more is needed for the target repositories:
 
-- **The sync copies it.** When a sync delivers a changed template to a target that already has `.github/workflows/clear-handed-back.yml`, it rewrites that file in the same commit with the whole template, the comment block between `name:` and `on:` included, so a header correction reaches the copy too. A target without the file gets no `.github/` file, and a copy already matching is not touched. The sync pull request therefore carries the template and its copy together, and the drift check passes on it. A rebuilt sync branch carries the copy again, with no manual commit.
+- **The sync copies it.** When a sync delivers a changed template to a target that already has `.github/workflows/clear-handed-back.yml`, it rewrites that file in the same commit with the whole template, the comment block between `name:` and `on:` included, so a header correction reaches the copy too. A target without the file is given it only when it carries the `local-ci` profile, and a copy already matching is not touched. The sync pull request therefore carries the template and its copy together, and the drift check passes on it. A rebuilt sync branch carries the copy again, with no manual commit.
 - **The sync App holds the `workflows` permission it needs to push it.** GitHub refuses a push that changes a file under `.github/workflows/` from an App without that permission. The `uams-claude-skills-sync` App was granted `workflows` (write) in `UAMS-Web/uams-claude-skills#447`, and a dispatched sync has pushed a workflow copy as the App since. If the grant is ever removed or not accepted on an installation, a sync that must change a copy fails for that target with a message naming the permission, and pushes nothing (the target's other updates in that sync wait too, because the push is one branch). A copy edited by hand is rewritten the same way, so it needs the permission too. Restoring it is the repository owner's decision.
 - **A repository's own pull request still fails the check from the other side.** It copies the new template into `.github/` while `.claude/skills/handed-back-label/templates/` still holds the old one, and neither pull request can merge first. Change the template at the source and let the sync bring both.

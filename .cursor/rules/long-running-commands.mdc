@@ -87,7 +87,7 @@ A command that may run for minutes gets an **explicit bound inside the command**
    - **Arm every long-lived process with your label in its `argv`**, even inert; otherwise no other session can clear it, and on Windows the label is the only discriminator:
 
    ```bash
-   bash -c 'echo "session=<your-label>" >/dev/null; sleep 600; <the real command>'
+   bash -c ': --session <your-label> ; sleep 600; <the real command>'
    ```
 
 5. **Kill the parent loop first, or the run restarts itself**, then surviving children, then **re-list and confirm zero**. **`TaskStop` stops the task, not the tree.** On Windows kill each `cmd.exe` → `php.exe` pair, and never include `bash.exe`, your own shell, in a pattern kill set.

@@ -48,13 +48,13 @@ template. Where there is no template, build the body from the section inventory 
 it via `--body-file`; if a template is added later, reconcile it against this skill rather than
 the reverse.
 
-**The template and two workflows ship with this skill** in [`templates/`](templates/). The sync
+**The template and four workflows ship with this skill** in [`templates/`](templates/). The sync
 writes the template itself: it renders `.github/pull_request_template.md` from the skill's copy on
 every sync, naming the target's branches and the environment each test plan covers, and keeps the
 block between its `uams-claude-skills:repository-begin` and `uams-claude-skills:repository-end` lines
 (the repository's own commands, companion notes and default test-plan items) as the repository left
 it. A template that has no such block is the repository's own text and is left alone until its lines
-move into one. The sync writes nothing else under `.github/`, so a repository copies each workflow
+move into one. The sync creates none of the four workflows below, so a repository copies each one
 once and keeps it current by comparing against the skill's copy:
 
 | File | Copy to | Job |
@@ -160,7 +160,7 @@ green checks panel.
   - a change whose acceptance criteria name Windows or another platform remote CI does not run
     (read the `os` matrix in its `ci.yml`: `aether-wordpress-importer`, `uams-statamic` and
     `aether-wordpress-migration-api` run Ubuntu and Windows);
-  - the full mutation run a test-coverage ticket records (remote CI runs one smoke path);
+  - the full mutation run a test-coverage ticket records (remote CI mutates the changed files only);
   - a run that needs a loaded WordPress install or the importer's host application;
   - any repository with no remote CI workflow, including a private one.
 
@@ -493,12 +493,11 @@ Measured in both directions. Against `UAMS-Web/uams-statamic` at `f12ba37e4` it 
 
 - Bullets are `-` only (never `*`). Nest with a 2-space indent.
 - **Bold-tag lead-ins** are the standard categorization pattern:
-  `- **<noun phrase>:** <prose>`. Use them in `## Files`, `## Summary`, and any list whose
+  `- **<noun phrase>:** <prose>`. Use them in `## Files` and any list whose
   items fall into clear buckets.
 - **No em dashes in body prose.** Use a colon after the bold tag, commas or parentheses for
-  asides, or two sentences. See [`no-em-dashes`](../rule-no-em-dashes/SKILL.md); the only
-  carved-out em-dash title forms (release titles) live in
-  [`writing-release-notes`](../writing-release-notes/SKILL.md).
+  asides, or two sentences. See [`no-em-dashes`](../rule-no-em-dashes/SKILL.md); the forms it
+  carves out are titles of rules and releases, never a pull request.
 - **Tables** are used when the data is naturally tabular (job matrices, env-var lists, grep
   audits, dep-bump diffs). Standard pipe-syntax, no fancy alignment beyond `---:` for
   right-aligning numeric columns.
@@ -619,6 +618,8 @@ Disable Bootstrap auto-cycling on the multi-slide hero (`data-interval="false"`)
 - **edit** [`resources/blueprints/page_builder/hero.yaml`](https://github.com/UAMS-Web/uams-statamic-archive/blob/734-hero-autoplay/resources/blueprints/page_builder/hero.yaml): add editor-facing instructions explaining that the hero no longer auto-rotates.
 
 ## Test plan
+
+Run on the local install.
 
 - [x] Headless-browser smoke on the homepage with a temporary second hero slide:
   - Markup renders `data-interval="false"`, `data-ride="carousel"`, both indicators, both arrow controls.

@@ -14,6 +14,8 @@
 // is the job whose `name:` is `CI` (or, with no name, whose id is `CI`). It reports
 //   - each other job in the aggregate's workflow that its `needs:` list omits,
 //   - each `needs:` entry that names no job in that workflow,
+//   - an aggregate whose `if:` does not hold `always()`: when a needed job fails, such a job is
+//     skipped, and GitHub counts a skipped required check as passed (UAMS-Web/uams-claude-skills#1396),
 //   - each fixed name that no pull_request workflow's job reports (a job's `name:`, else its id),
 //   - a repository with no aggregate, or more than one.
 //
@@ -23,11 +25,13 @@
 // An entry with no reason, or naming a job that does not exist, is reported.
 //
 // THE PARSER. Dependency-free, because a target repository has no YAML package. It reads the
-// shapes GitHub workflows use for `on:`, `jobs:`, `name:` and `needs:` (scalar, inline list, block
-// list) and nothing else. The controls below exercise it on every run.
+// shapes GitHub workflows use for `on:`, `jobs:`, `name:`, `needs:` (scalar, inline list, block
+// list) and `if:` (one line, or a `>` or `|` block) and nothing else. An `if:`
+// that continues on the next line without `>` or `|` is read as its first line only, so an `always()` on
+// the second line is reported as missing. The controls below exercise the parser on every run.
 //
 // CONTROLS, run before any workflow is read: a planted missing job must be reported, a complete
-// list must pass, a block-list `needs:` must parse, and an unknown allow-list entry must be
+// list must pass, a missing `always()` must be reported, a block-list `needs:` must parse, and an unknown allow-list entry must be
 // reported. Any control misbehaving is exit 2.
 //
 // NOT SHIPPED: a live comparison against `GET repos/{o}/{r}/rules/branches/main`. Whether a
@@ -62,8 +66,8 @@ function inlineValues(value) {
 }
 
 /**
- * Read one workflow: whether it runs on pull_request, and each job's name and needs.
- * Returns { pullRequest, jobs: { id: { name, needs } } }.
+ * Read one workflow: whether it runs on pull_request, and each job's name, needs and condition.
+ * Returns { pullRequest, jobs: { id: { name, needs, condition } } }.
  */
 export function parseWorkflow(text) {
     const lines = text.replace(/\r\n/g, '\n').split('\n').map(stripComment)
@@ -95,7 +99,7 @@ export function parseWorkflow(text) {
         if (indent === jobIndent) {
             const match = body.match(/^([\w-]+):\s*$/)
             jobId = match === null ? null : match[1]
-            if (jobId !== null) result.jobs[jobId] = { name: undefined, needs: [] }
+            if (jobId !== null) result.jobs[jobId] = { name: undefined, needs: [], condition: '' }
             listKey = null
             continue
         }
@@ -108,9 +112,14 @@ export function parseWorkflow(text) {
             else if (pair[1] === 'needs') {
                 if (pair[2].trim() === '') listKey = 'needs'
                 else result.jobs[jobId].needs = inlineValues(pair[2])
+            } else if (pair[1] === 'if') {
+                if (/^[>|][+-]?$/.test(pair[2].trim())) listKey = 'if'
+                else result.jobs[jobId].condition = unquote(pair[2])
             }
         } else if (listKey === 'needs' && body.startsWith('-')) {
             result.jobs[jobId].needs.push(unquote(body.slice(1)))
+        } else if (listKey === 'if') {
+            result.jobs[jobId].condition += `${body} `
         }
     }
     return result
@@ -145,6 +154,7 @@ export function compare(workflows, allow = {}) {
             if (id === aggregateId || needs.has(id) || allow[id] !== undefined) continue
             findings.push(`${workflow.file}: job \`${id}\` is not in the \`needs:\` list of the \`CI\` job, so nothing requires it`)
         }
+        if (!/\balways\(\s*\)/i.test(aggregate.condition ?? '')) findings.push(`${workflow.file}: the \`CI\` job has no \`always()\` in its \`if:\`, so a failed job leaves \`CI\` skipped, which GitHub counts as passed`)
         for (const entry of needs) if (workflow.jobs[entry] === undefined) findings.push(`${workflow.file}: the \`CI\` job needs \`${entry}\`, which is not a job in that workflow`)
     }
 
@@ -194,6 +204,10 @@ export function controlFailures() {
     if (compare([clean, body]).length > 0) failed.push('a complete aggregate was flagged')
     const missing = parse(CONTROL_WORKFLOW.replace('needs: [alpha, beta]', 'needs: [alpha]'))
     if (!compare([missing, body]).some((finding) => finding.includes('`beta`'))) failed.push('a planted job missing from needs: was not reported')
+    for (const [label, text] of [['no if:', ''], ['another if:', '    if: success()\n']]) {
+        const unguarded = parse(CONTROL_WORKFLOW.replace('    if: always()\n', text))
+        if (!compare([unguarded, body]).some((finding) => finding.includes('always()'))) failed.push(`an aggregate with ${label} was not reported`)
+    }
     const renamed = parse(CONTROL_BODY_WORKFLOWS.replace('name: Closing keywords', 'name: Keywords'), 'body.yml')
     if (!compare([clean, renamed]).some((finding) => finding.includes('Closing keywords'))) failed.push('a missing fixed name was not reported')
     if (compare([missing, body], { beta: 'deliberate' }).length > 0) failed.push('an allow-listed job was still reported')

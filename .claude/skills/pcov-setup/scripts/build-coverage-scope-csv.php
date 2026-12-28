@@ -25,7 +25,7 @@ declare(strict_types=1);
  *   php build-coverage-scope-csv.php --pass2 --batch=10
  *   php build-coverage-scope-csv.php --pass2 --clover=storage/app/coverage-clover.xml
  *   php build-coverage-scope-csv.php --pass3 --batch=1 --pass2-min=<N>
- * Exit: 0 = wrote (or counted), 1 = bad args / missing inputs / --pass3 without --pass2-min, 2 = root not found,
+ * Exit: 0 = wrote (or counted), 1 = bad args / missing or unreadable inputs / --pass3 without --pass2-min, 2 = root not found,
  *       3 = batch pest run failed (pass2 without clover / pass3 launch failure).
  */
 $arguments = array_slice($argv, 1);
@@ -144,6 +144,11 @@ if ($countOnly) {
 }
 
 $prior = readPriorCsv($outPath);
+if ($prior === null) {
+    fwrite(STDERR, "build-coverage-scope-csv: cannot read {$outPath}; it holds the recorded passes, so it is not rewritten\n");
+
+    exit(1);
+}
 
 $haystack = '';
 $testPaths = [];
@@ -216,7 +221,8 @@ if ($runPass2 && $batchSize !== null) {
     }
 
     $coveringTests = coveringTestsForSources($root, $batchFiles, $testContents);
-    $cloverPath ??= defaultBatchCloverPath($root);
+    // Pest runs at the root and writes a relative --clover there, so it is read, and removed, there too.
+    $cloverPath = underRoot($root, str_replace('\\', '/', $cloverPath ?? defaultBatchCloverPath($root)));
 
     if ($coveringTests === []) {
         fwrite(STDOUT, "pass2 batch: no covering tests found; recording 0 for the batch.\n");
@@ -224,6 +230,13 @@ if ($runPass2 && $batchSize !== null) {
             $linePercents[$relative] = 0.0;
         }
     } else {
+        // The report path is reused, so one an earlier batch left would be read as this run's when pest writes none.
+        if (is_file($cloverPath) && ! unlink($cloverPath)) {
+            fwrite(STDERR, "build-coverage-scope-csv: cannot remove the earlier report at {$cloverPath}\n");
+
+            exit(1);
+        }
+
         fwrite(STDOUT, 'pass2 batch: running '.count($coveringTests)." test file(s) with coverage…\n");
         $exit = runPestCoverageClover($root, $cloverPath, $coveringTests);
         // Pest can exit non-zero on assertion failures and still write Clover;
@@ -242,7 +255,7 @@ if ($runPass2 && $batchSize !== null) {
         }
 
         $mapped = readCloverLinePercents($root, $cloverPath);
-        if ($mapped === null) {
+        if ($mapped === null || ! reportsOnInventory($mapped, $files, $cloverPath)) {
             exit(1);
         }
 
@@ -262,7 +275,7 @@ if ($runPass2 && $batchSize !== null) {
     }
 
     $linePercents = readCloverLinePercents($root, $cloverPath);
-    if ($linePercents === null) {
+    if ($linePercents === null || ! reportsOnInventory($linePercents, $files, $cloverPath)) {
         exit(1);
     }
 }
@@ -439,7 +452,7 @@ fclose($handle);
 
 $pendingPass2 = 0;
 $pendingPass3 = 0;
-$written = readPriorCsv($outPath);
+$written = readPriorCsv($outPath) ?? [];
 foreach ($written as $cols) {
     if (($cols[0] ?? '') === 'yes' && ($cols[1] ?? '') === '') {
         $pendingPass2++;
@@ -830,6 +843,24 @@ function readCloverLinePercents(string $root, string $cloverPath): ?array
 }
 
 /**
+ * Whether a Clover report names at least one file of the inventory. One that names none was made in another
+ * checkout or for other sources, and reading it would record 0 for every file.
+ *
+ * @param  array<string, float>  $percents
+ * @param  list<string>  $files
+ */
+function reportsOnInventory(array $percents, array $files, string $cloverPath): bool
+{
+    if (array_intersect_key($percents, array_flip($files)) !== []) {
+        return true;
+    }
+
+    fwrite(STDERR, "build-coverage-scope-csv: {$cloverPath} names no file of the inventory, so it says nothing about it; the CSV is left as it is\n");
+
+    return false;
+}
+
+/**
  * Format a percentage for the CSV (trim trailing .0).
  */
 function formatPercent(float $value): string
@@ -842,7 +873,8 @@ function formatPercent(float $value): string
 }
 
 /**
- * Read `<source>` from phpunit.xml and return sorted repo-relative paths.
+ * Read `<source>` from phpunit.xml and return sorted repo-relative paths, or null when it cannot be read or an
+ * include entry does not exist: the CSV is rewritten from this list, so a file it lacks loses its recorded cells.
  *
  * @return list<string>|null
  */
@@ -924,15 +956,15 @@ function listCoveragePopulation(string $root, ?string $phpunitPath): ?array
     foreach ($includes as $include) {
         $absolute = resolveAgainstRoot($root, $include['path']);
 
-        if ($include['type'] === 'file') {
-            if (is_file($absolute)) {
-                $files[normalizeRel($root, $absolute)] = true;
-            }
+        if ($include['type'] === 'file' ? ! is_file($absolute) : ! is_dir($absolute)) {
+            fwrite(STDERR, "build-coverage-scope-csv: {$phpunitPath} includes {$include['path']}, which does not exist; correct the entry, or its files would drop out of the CSV. A wildcard, which PHPUnit expands, is not read here: list its directories\n");
 
-            continue;
+            return null;
         }
 
-        if (! is_dir($absolute)) {
+        if ($include['type'] === 'file') {
+            $files[normalizeRel($root, $absolute)] = true;
+
             continue;
         }
 
@@ -978,7 +1010,7 @@ function resolveAgainstRoot(string $root, string $path): string
 {
     $trimmed = preg_replace('#^\./#', '', str_replace('\\', '/', $path)) ?? $path;
 
-    return $root.'/'.$trimmed;
+    return underRoot($root, $trimmed);
 }
 
 /**
@@ -1022,9 +1054,9 @@ function isExcluded(string $relative, array $excludes): bool
 }
 
 /**
- * @return array<string, array{0: string, 1: string, 2: string}>
+ * @return array<string, array{0: string, 1: string, 2: string}>|null null when the file exists and cannot be opened
  */
-function readPriorCsv(string $path): array
+function readPriorCsv(string $path): ?array
 {
     if (! is_file($path)) {
         return [];
@@ -1032,7 +1064,7 @@ function readPriorCsv(string $path): array
 
     $handle = fopen($path, 'rb');
     if ($handle === false) {
-        return [];
+        return null;
     }
 
     $header = fgetcsv($handle, null, ',', '"', '\\');

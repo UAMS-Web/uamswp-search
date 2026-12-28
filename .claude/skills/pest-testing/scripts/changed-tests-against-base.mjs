@@ -34,6 +34,10 @@
 // that run aborts before writing results (a file that does not load), each file runs alone, so
 // the abort is attributed to the file that caused it.
 //
+// WHAT IS LEFT OUT. `--exclude <dir>` names a directory whose changed test files are not run, such as
+// an Integration suite with its own Composer setup that the root Pest cannot load. The report names
+// each file left out, so one that was not compared is never silent (UAMS-Web/uams-claude-skills#1394).
+//
 // THE REPORT, per test file, written to stdout and to $GITHUB_STEP_SUMMARY when it is set:
 //     passed against base
 //     failed against base       the failing cases, named
@@ -61,7 +65,7 @@
 //
 // USAGE, from the repository root:
 //     node .claude/skills/pest-testing/scripts/changed-tests-against-base.mjs [--base <ref>]
-//         [--tests <dir>]... [--install <command>|none] [--php <binary>] [--bin <runner>]
+//         [--tests <dir>]... [--exclude <dir>]... [--install <command>|none] [--php <binary>] [--bin <runner>]
 
 import { spawnSync } from 'node:child_process'
 import { appendFileSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
@@ -105,14 +109,15 @@ const underAny = (path, dirs) => dirs.some((dir) => path.startsWith(dir.endsWith
 /**
  * Sort the diff into what the comparison needs:
  *   run          test files to run (added, modified, renamed to, copied to)
+ *   excluded     test files that would run but sit under an excluded directory
  *   support      other changed files under a test directory, and the root support files, laid over
  *                the base tree as changed
  *   deleted      test files the pull request deletes; nothing to run
  *   renamed      test files the pull request moves, as {from, to}
  *   source       entries outside the test side, each reverted to the base in the tree
  */
-export function selectChanges(entries, testDirs = DEFAULT_TEST_DIRS) {
-    const out = { run: [], support: [], deleted: [], renamed: [], source: [] }
+export function selectChanges(entries, testDirs = DEFAULT_TEST_DIRS, excludeDirs = []) {
+    const out = { run: [], excluded: [], support: [], deleted: [], renamed: [], source: [] }
     const onTestSide = (path) => underAny(path, testDirs) || ROOT_SUPPORT.test(path)
     for (const entry of entries) {
         const testSide = onTestSide(entry.path)
@@ -132,10 +137,12 @@ export function selectChanges(entries, testDirs = DEFAULT_TEST_DIRS) {
             continue
         }
         if (entry.status === 'R' && fromTestSide && TEST_FILE.test(entry.path)) out.renamed.push({ from: entry.from, to: entry.path })
-        if (TEST_FILE.test(entry.path)) out.run.push(entry.path)
-        else out.support.push(entry.path)
+        if (!TEST_FILE.test(entry.path)) out.support.push(entry.path)
+        else if (underAny(entry.path, excludeDirs)) out.excluded.push(entry.path)
+        else out.run.push(entry.path)
     }
     out.run.sort()
+    out.excluded.sort()
     out.support.sort()
     return out
 }
@@ -207,12 +214,21 @@ export function parseJunit(xml) {
     return cases
 }
 
-/** The fully qualified class a class-based test file declares, or null for a Pest function file. */
-export function declaredClass(source) {
-    const cls = source.match(/^\s*(?:(?:final|abstract|readonly)\s+)*class\s+(\w+)/m)
-    if (!cls) return null
-    const ns = source.match(/^\s*namespace\s+([^;\s]+)\s*;/m)
-    return ns ? `${ns[1]}\\${cls[1]}` : cls[1]
+/**
+ * The fully qualified name of every class, interface, trait and enum a PHP file declares, in order; empty for a Pest
+ * function file. Each takes the namespace declared last before it, in either form (`namespace A;`, `namespace A {`,
+ * `namespace {`): PHP allows no code between two braced blocks, so that one always encloses it. A test file may
+ * declare stand-ins before its test class, so all are returned (UAMS-Web/uams-claude-skills#1394).
+ */
+export function declaredTypes(source) {
+    const declaration = /^\s*(?:(?:<\?php\s+|\}\s*)?namespace(?:\s+([\w\\]+))?\s*[;{]|(?:(?:final|abstract|readonly)\s+)*(?:class|interface|trait|enum)\s+(\w+))/gm
+    const names = []
+    let namespace = ''
+    for (const m of source.matchAll(declaration)) {
+        if (m[2] === undefined) namespace = m[1] ?? ''
+        else names.push(namespace === '' ? m[2] : `${namespace}\\${m[2]}`)
+    }
+    return names
 }
 
 /**
@@ -255,11 +271,11 @@ export function needsSource(message, prSource) {
 
 /**
  * One test file's result from the parsed log: its cases are those whose file is the path, or,
- * for a class-based file, whose class is the class the file declares. `prSource` is the text of
+ * for a class-based file, whose class is one of `types`, the names the file declares. `prSource` is the text of
  * the pull request's changed source files, which decides whether a missing symbol is one it added.
  */
-export function classify(path, cases, fqcn = null, prSource = '') {
-    const mine = cases.filter((c) => c.file === path || c.suiteFile === path || (fqcn !== null && c.className === fqcn))
+export function classify(path, cases, types = [], prSource = '') {
+    const mine = cases.filter((c) => c.file === path || c.suiteFile === path || types.includes(c.className))
     if (mine.length === 0) return { status: 'not-run', detail: 'no result for this file in the runner log' }
     const failing = mine.filter((c) => c.problem !== null)
     const skipped = mine.filter((c) => c.problem === null && c.skipped).length
@@ -341,11 +357,7 @@ export function renamedClass(output, added, readAtHead) {
     const m = output.replace(/\s+/g, ' ').match(NOT_LOADED)
     if (!m) return null
     const name = m.slice(1).find((group) => group !== undefined)
-    const declares = (source) => {
-        const namespace = source?.match(/^\s*(?:<\?php\s+)?namespace\s+([\w\\]+)\s*;/m)?.[1]
-        const short = name.slice(name.lastIndexOf('\\') + 1)
-        return namespace === name.slice(0, name.lastIndexOf('\\')) && new RegExp(`^\\s*(?:(?:final|abstract|readonly)\\s+)*(?:class|interface|trait|enum)\\s+${short}\\b`, 'm').test(source)
-    }
+    const declares = (source) => declaredTypes(source ?? '').includes(name)
     for (const [prefix, dirs] of added) {
         if (!name.startsWith(prefix)) continue
         const rest = `${name.slice(prefix.length).replaceAll('\\', '/')}.php`
@@ -373,8 +385,10 @@ const code = (text) => `\`${String(text).replace(/`/g, "'")}\``
 /** The Markdown report. */
 export function renderReport({ base, selection, results }) {
     const lines = ['## Changed tests against base', '']
+    const excluded = selection.excluded.length ? `Excluded test files, not run and not compared: ${selection.excluded.map(code).join(', ')}.` : null
     if (selection.run.length === 0) {
-        lines.push('No test file is added or changed, so there is nothing to compare.')
+        lines.push(excluded ? 'Every added or changed test file is in an excluded directory, so nothing was compared.' : 'No test file is added or changed, so there is nothing to compare.')
+        if (excluded) lines.push('', excluded)
         if (selection.deleted.length) lines.push('', `Deleted test files: ${selection.deleted.map(code).join(', ')}.`)
         return `${lines.join('\n')}\n`
     }
@@ -397,6 +411,7 @@ export function renderReport({ base, selection, results }) {
         : 'The pull request changes no file outside the test directories, so the source is the same on both sides.')
     if (selection.support.length) lines.push(`Test support files laid over the base: ${selection.support.map(code).join(', ')}.`)
     if (selection.renamed.length) lines.push(`Renamed test files: ${selection.renamed.map((r) => `${code(r.from)} to ${code(r.to)}`).join(', ')}.`)
+    if (excluded) lines.push(excluded)
     if (selection.deleted.length) lines.push(`Deleted test files, not run: ${selection.deleted.map(code).join(', ')}.`)
     return `${lines.join('\n')}\n`
 }
@@ -404,7 +419,7 @@ export function renderReport({ base, selection, results }) {
 // --- the run ----------------------------------------------------------------
 
 export function parseArgs(argv, env = process.env) {
-    const opts = { base: null, tests: [], install: 'composer install --no-interaction --no-progress', php: env.LOCAL_CI_PHP || 'php', bin: null, help: false }
+    const opts = { base: null, tests: [], exclude: [], install: 'composer install --no-interaction --no-progress', php: env.LOCAL_CI_PHP || 'php', bin: null, help: false }
     for (let i = 0; i < argv.length; i++) {
         const a = argv[i]
         const value = () => {
@@ -414,6 +429,7 @@ export function parseArgs(argv, env = process.env) {
         }
         if (a === '--base') opts.base = value()
         else if (a === '--tests') opts.tests.push(value())
+        else if (a === '--exclude') opts.exclude.push(value())
         else if (a === '--install') opts.install = value()
         else if (a === '--php') opts.php = value()
         else if (a === '--bin') opts.bin = value()
@@ -491,7 +507,7 @@ export function main(argv = process.argv.slice(2), { cwd = process.cwd(), env = 
         return 2
     }
     if (opts.help) {
-        log('Usage: node .claude/skills/pest-testing/scripts/changed-tests-against-base.mjs [--base <ref>] [--tests <dir>]... [--install <command>|none] [--php <binary>] [--bin <runner>]')
+        log('Usage: node .claude/skills/pest-testing/scripts/changed-tests-against-base.mjs [--base <ref>] [--tests <dir>]... [--exclude <dir>]... [--install <command>|none] [--php <binary>] [--bin <runner>]')
         return 0
     }
     const ref = baseRef(opts, env)
@@ -505,7 +521,7 @@ export function main(argv = process.argv.slice(2), { cwd = process.cwd(), env = 
         const resolved = spawnSync('git', ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`], { cwd: root, encoding: 'utf8' })
         if (resolved.status !== 0) throw new CannotRun(`the base ${ref} does not resolve. In Actions, check out with fetch-depth: 0 so the base branch is present; locally, fetch it or pass --base.`)
         const base = git(root, 'merge-base', ref, 'HEAD').trim()
-        const selection = selectChanges(parseNameStatus(git(root, 'diff', '--name-status', '-M', '-z', base, 'HEAD')), opts.tests)
+        const selection = selectChanges(parseNameStatus(git(root, 'diff', '--name-status', '-M', '-z', base, 'HEAD')), opts.tests, opts.exclude)
         const shortBase = `${ref} (${base.slice(0, 9)})`
         if (selection.run.length === 0) {
             emit(renderReport({ base: shortBase, selection, results: new Map() }), env, log)
@@ -557,17 +573,17 @@ export function main(argv = process.argv.slice(2), { cwd = process.cwd(), env = 
         // Read from the scratch tree: its composer.json is the one the install above used.
         opts.bin ??= composerPest(tree)
         const junit = join(tree, '.changed-tests-junit.xml')
-        const fqcn = new Map(selection.run.map((path) => [path, declaredClass(readFileSync(join(tree, path), 'utf8'))]))
+        const types = new Map(selection.run.map((path) => [path, declaredTypes(readFileSync(join(tree, path), 'utf8'))]))
         const results = new Map()
         const together = runTests(tree, opts, selection.run, junit)
         if (together.suites !== null) {
-            for (const path of selection.run) results.set(path, classify(path, together.suites, fqcn.get(path), prSource))
+            for (const path of selection.run) results.set(path, classify(path, together.suites, types.get(path), prSource))
         }
         // An aborted run, or a file the combined log does not account for, runs again alone.
         for (const path of selection.run) {
             if (results.has(path) && results.get(path).status !== 'not-run') continue
             const alone = runTests(tree, opts, [path], junit)
-            results.set(path, alone.suites === null ? classifyAbort(alone.output, prSource, baseSource, renamed) : classify(path, alone.suites, fqcn.get(path), prSource))
+            results.set(path, alone.suites === null ? classifyAbort(alone.output, prSource, baseSource, renamed) : classify(path, alone.suites, types.get(path), prSource))
         }
         emit(renderReport({ base: shortBase, selection, results }), env, log)
         const notRun = selection.run.filter((path) => results.get(path).status === 'not-run')

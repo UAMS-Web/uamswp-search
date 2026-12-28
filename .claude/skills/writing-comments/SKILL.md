@@ -32,7 +32,7 @@ That is the whole reason this exists. It carries no rules of its own -- each is 
 Write the comment to a file -- which [`github-api-budget`](../../rules/github-api-budget.md) already requires, since `-F body=@file.md` is the only shape that survives backticks and `$` -- and sweep the file:
 
 ```bash
-GLYPH='[\x{1F000}-\x{1FAFF}\x{2600}-\x{27BF}\x{2B00}-\x{2BFF}\x{FE0F}]'
+GLYPH='[\x{1F000}-\x{1FAFF}\x{2600}-\x{27BF}\x{2B00}-\x{2BFF}\x{FE0F}\x{203C}\x{2049}\x{2139}\x{3030}]'
 
 # BOTH arms first. An expression that cannot match and a clean draft read identically.
 printf 'x \xe2\x9a\xa0 y\n' | perl -CSD -ne '$n++ if /'"$GLYPH"'/; END{print $n+0, "\n"}'   # must print 1
@@ -44,7 +44,7 @@ perl -CSD -ne 'printf "%s:%d: %s\n", $ARGV, $., join " ",
 
 **It is `perl` rather than a repository's own guard script, and that is a limitation rather than a preference.** A guard that sweeps the working tree against the scope the rule names does not read a draft that is not in the tree. Until one grows a way to scan a single file, the expression above is the one that reads a draft.
 
-**The shared tree sweep has the same limit.** `scripts/check-no-emoji.mjs`, beside this file, sweeps `.claude/`, `docs/`, `.github/`, `README.md`, `AGENTS.md` and `CLAUDE.md` from a repository root (`--root <dir>` names another) and takes no file argument, so it checks what is committed and a draft is read by the `perl` block above. The `no-emoji` job in the `code-quality` CI template runs it.
+**The shared tree sweep has the same limit.** `scripts/check-no-emoji.mjs`, beside this file, sweeps `.claude/`, `docs/`, `.github/`, `README.md`, `AGENTS.md` and `CLAUDE.md` from a repository root (`--root <dir>` names another) and takes no file argument, so it checks what is committed and a draft is read by the `perl` block above. The shared CI chain runs it.
 
 **The em dash has the same pair.** `scripts/check-no-em-dashes.mjs` sweeps files for `U+2014` outside the no-em-dashes rule's carve-outs and, like the emoji sweep, does not read a draft that is not in the tree; `.claude/skills/writing-pull-requests/scripts/check-pr-em-dashes.mjs` reads a pull request's title, body and commit messages from the API. For a comment draft, count with the rule's own `perl -CSD` block, which needs its two control arms (UAMS-Web/uams-claude-skills#1319).
 
