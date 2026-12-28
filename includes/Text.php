@@ -128,6 +128,9 @@ final class Text
         preg_match_all('/"([^"]+)"|([^\s"]+)/u', mb_substr($text, 0, 200), $chunks, PREG_SET_ORDER);
         foreach ($chunks as $chunk) {
             // Check whether the chunk is a quoted phrase. Only a phrase starts with a quote, because a word chunk holds none
+            // A phrase also ends with a quote and a word chunk does not, so reading the other end changes no result.
+            // owner: @joshdaugherty, review: 2027-01-24
+            // @pest-mutate-ignore:StrStartsWithToStrEndsWith
             $phrase = str_starts_with($chunk[0], '"');
             // The quotes around a phrase are not part of any word, so the whole match reads the same as the text inside them
             $raw = $chunk[0];
