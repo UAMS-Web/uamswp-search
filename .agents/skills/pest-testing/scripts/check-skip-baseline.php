@@ -61,7 +61,7 @@ declare(strict_types=1);
  *        owner and review, or the report, the baseline or the band entry is missing,
  *        unreadable or malformed. A band that produced no usable report has not been
  *        verified, and treating that as a pass would reinstate the silence this guard
- *        exists to remove.
+ *        exists to remove. A report with no test case at all is one of these.
  */
 
 /**
@@ -86,7 +86,7 @@ declare(strict_types=1);
  * @param  string  $xml  The JUnit report contents
  * @return list<array{name: string, class: string}>
  *
- * @throws RuntimeException When the report is empty or not parseable XML
+ * @throws RuntimeException When the report is empty, not parseable XML, or holds no test case
  */
 function parseSkippedCases(string $xml): array
 {
@@ -101,10 +101,17 @@ function parseSkippedCases(string $xml): array
         throw new RuntimeException('The JUnit report is not parseable XML, so the band cannot be verified.');
     }
 
+    $xpath = new DOMXPath($document);
+
+    // No test case means no test ran, which would otherwise read as "nothing was skipped".
+    if ($xpath->query('//testcase')->length === 0) {
+        throw new RuntimeException('The JUnit report holds no test case, so the band cannot be verified.');
+    }
+
     $skipped = [];
 
     /** @var DOMNodeList<DOMElement> $cases */
-    $cases = (new DOMXPath($document))->query('//testcase[skipped]');
+    $cases = $xpath->query('//testcase[skipped]');
 
     foreach ($cases as $case) {
         // paratest's merger writes `class`; PHPUnit's own logger writes `classname`.

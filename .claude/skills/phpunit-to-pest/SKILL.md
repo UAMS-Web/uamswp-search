@@ -68,7 +68,7 @@ Scope the run to the class under test with `--path=<source dir>` and, where the 
 
 ### Triaging survivors
 
-Read them; don't chase a number blindly. The three dispositions (killed, deleted, annotated), the four survivor buckets, the annotation placement that actually suppresses a mutant, and the docblock requirement are in [`pest-testing`](../pest-testing/SKILL.md#mutation-testing) and are not restated here. The criterion is **no unexplained survivors**, never a score; a `min_score` gate was decided against and is not to be reintroduced (see [`adversarial-review`](../../rules/adversarial-review.md)).
+Read them; don't chase a number blindly. The three dispositions (killed, deleted, annotated), the four survivor buckets, the annotation placement that actually suppresses a mutant, and the docblock requirement are in [`pest-testing`](../pest-testing/SKILL.md#mutation-testing) and are not restated here. The criterion is **no unexplained survivors**, never a score; a `min_score` below 100 was decided against and is not to be reintroduced; the chain's `--min=100` fails on any survivor that is not annotated (see [`adversarial-review`](../../rules/adversarial-review.md)).
 
 ### Generating an exhaustive dataset (when the goal is 0 survivors)
 

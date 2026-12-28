@@ -720,8 +720,8 @@ shared: treat it as a resource you can exhaust for someone else, not just for yo
 board, GitHub carries an org-level **issue type**: `Bug`, `Feature`, or `Task`, and it is
 *single-select*, so unlike labels it cannot contradict itself. It matters more than the label
 vocabulary does for bugs, since bugs are not filed under a label. The web-UI templates set it via
-their `type:` front matter; `gh issue create` has no `--type` flag, so on the command-line path
-the type is a second call that follows `gh issue create` at once, and the recipe below treats the
+their `type:` front matter; `gh issue create` has a `--type` flag only from `gh` 2.94.0, so on the
+command-line path the recipe sets the type with a second call that follows `gh issue create` at once, and the recipe below treats the
 two as one step. **An issue with no type is unfinished, not filed.** Skipping the call is silent:
 on 2026-11-17, 59 of the issues in `UAMS-Web/UAMSWP-Pusher` had no type, 20 of them created after
 setting the type was already the stated practice.
@@ -743,8 +743,8 @@ diagnosis lives in the body, not the board). The transitions after that are the 
 
 ```bash
 # 1. create + assign + label (pass a --label only for a label `gh label list` shows),
-#    then set the issue type before anything else (no `gh issue create --type` flag
-#    exists; Bug | Feature | Task)
+#    then set the issue type before anything else (works in every `gh`; `--type`
+#    needs 2.94.0; Bug | Feature | Task)
 gh issue create --repo UAMS-Web/<repo> --title '…' --body-file body.md \
   --label <label> --assignee @me
 gh api -X PATCH repos/UAMS-Web/<repo>/issues/<n> -f type=Task
