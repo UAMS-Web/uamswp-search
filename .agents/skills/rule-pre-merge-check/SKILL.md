@@ -40,7 +40,7 @@ An empty first list means no ruleset reaches `main`; first confirm it returns ru
 gh api repos/{o}/{r}/commits/<sha>/check-runs --jq '.check_runs[].name'
 ```
 
-Each name must come from one job only. **`CI`'s `needs:` tracks the jobs; the ruleset never changes**: update `needs:` in the same change that adds, renames or removes a job (one left out gates nothing). The `code-quality` skill's `check-aggregate-needs.mjs` (its `aggregate-needs` job) checks this; state the `needs:` obligation in the workflow's header comment.
+Each name must come from one job only. **`CI`'s `needs:` tracks the jobs; the ruleset never changes**: update `needs:` in the same change that adds, renames or removes a job (one left out gates nothing). The `code-quality` skill's `check-aggregate-needs.mjs`, which the shared CI chain runs, checks this; state the `needs:` obligation in the workflow's header comment.
 
 **3. Add the checks in a ruleset reaching this repository alone.** If none reaches `main`, create a repository ruleset (repository admin is enough) requiring a pull request and the checks: `gh api -X POST repos/{o}/{r}/rulesets --input ruleset.json` with
 
@@ -123,10 +123,10 @@ On a red (a failing chain, or a review finding) the gate **does not flip the pul
 
 Not a draft flip: `draft` is the author's signal and costs GraphQL; the pull request stays ready.
 
-**`handed-back` comes off when the pull request RE-ENTERS the queue (a push to the head) or a person edits its body**, never on an author's "ready", a title edit, a bot edit or a comment; a workflow removes it, never the gate by hand, except while the repository's remote-CI switch is off and the workflow is skipped (see the `PATCH` below).
+**`handed-back` comes off when the pull request RE-ENTERS the queue (a push to the head) or a person edits its body**, never on an author's "ready", a title edit, a bot edit or a comment; a workflow removes it, never the gate by hand unless its run failed (see the `PATCH` below).
 
 - It marks a state: label retroactively, once each finding is confirmed outstanding. Queue depth is `open AND not labelled`.
-- **The workflow removes it with `DELETE /repos/{o}/{r}/issues/{n}/labels/handed-back`** under its own token (gate sessions cannot). It is gated on the repository's remote-CI switch like the rest of CI, so with the switch off a push or a description edit removes nothing; the `PATCH` below clears the label then.
+- **The workflow removes it with `DELETE /repos/{o}/{r}/issues/{n}/labels/handed-back`** under its own token (gate sessions cannot). It is not gated on the repository's remote-CI switch, so it also runs in a private repository.
 - **If a push did not clear it, read the run**: ticket a failed one (billing included). A conflicted push runs no workflow; the resolving push clears it. Otherwise `PATCH`, which **replaces the whole set**, from a fresh read:
 
 ```bash

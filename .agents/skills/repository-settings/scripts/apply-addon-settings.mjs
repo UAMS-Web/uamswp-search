@@ -29,7 +29,7 @@
 // (UAMS-Web/uams-claude-skills#958).
 //
 // A settings change needs the owner's yes at run time, so the default run only READS and prints the
-// plan. `--apply` asks "Apply N changes? [y/N]" before the first write; `--yes` answers for a
+// plan. `--apply` asks "Apply N change(s) to <repo>? [y/N]" before the first write; `--yes` answers for a
 // scripted run the owner has already approved. Every write goes through writeGuard(), an allow-list
 // of five calls on the one named repository (PATCH of the repository, PATCH of its property values,
 // PUT of its actions/permissions, PUT of its vulnerability-alerts, PUT of its automated-security-fixes),

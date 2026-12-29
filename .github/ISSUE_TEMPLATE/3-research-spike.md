@@ -38,7 +38,7 @@ anything is built. -->
 - [ ] Each question above is answered, with the reasoning and the rejected alternatives.
 - [ ] The decision is recorded in this issue's `## Decision` section and wherever the repository keeps its decision log.
 - [ ] A clear go / no-go recommendation is recorded.
-- [ ] Follow-up build tickets are filed, or this issue is flipped from `hitl` to `afk`.
+- [ ] Follow-up build tickets are filed, and this issue is flipped from `hitl` to `afk`.
 - [ ] Each follow-up names the wiki pages it must update, or says it needs no wiki change.
 
 ## Out of scope

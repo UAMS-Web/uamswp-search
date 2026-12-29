@@ -22,7 +22,8 @@ declare(strict_types=1);
  * `--pass2-min` is required: the pass 3 eligibility bar is the repository's own
  * pass 2 floor, measured from its finished pass 2 rows, and no other repository's
  * value stands in for it. A run without it exits 1 before writing anything.
- * Exit: 0 = published, 1 = bad args / missing csv / no repository / no --pass2-min, 2 = root not found, 3 = gh failed.
+ * Exit: 0 = published, 1 = bad args / missing, unreadable or empty csv / no repository / no --pass2-min,
+ *       2 = root not found, 3 = gh failed, including a comment listing that could not be read (nothing is posted).
  */
 const TRACKER_MARKER = '<!-- coverage-scope-tracker -->';
 const COMMENT_BUDGET = 60000;
@@ -105,6 +106,12 @@ if ($repo === null || $repo === '') {
 fwrite(STDERR, "publish-coverage-scope-comment: target {$repo}#{$issue} (from {$repoSource})\n");
 
 $rows = readCsvRows($csvPath);
+if ($rows === null || $rows === []) {
+    fwrite(STDERR, 'publish-coverage-scope-comment: '.($rows === null ? "cannot read {$csvPath}" : "{$csvPath} holds no row")."; the tracker comment is left as it is\n");
+
+    exit(1);
+}
+
 $csvDisplay = normalizeRel($root, $csvPath);
 $body = renderTrackerMarkdown($rows, $csvDisplay, $issue, $pass2Min);
 
@@ -115,9 +122,20 @@ if ($tmp === false) {
     exit(1);
 }
 
-file_put_contents($tmp, $body);
+if (file_put_contents($tmp, $body) !== strlen($body)) {
+    fwrite(STDERR, "publish-coverage-scope-comment: cannot write {$tmp}\n");
+
+    exit(1);
+}
 
 $trackerIds = findTrackerCommentIds($repo, $issue);
+if ($trackerIds === null) {
+    unlink($tmp);
+    fwrite(STDERR, "publish-coverage-scope-comment: cannot list the comments of {$repo}#{$issue}, so whether a tracker comment exists is not known; nothing was posted\n");
+
+    exit(3);
+}
+
 $commentId = $trackerIds[0] ?? null;
 
 if (count($trackerIds) > 1) {
@@ -176,13 +194,13 @@ fwrite(STDOUT, 'body bytes: '.strlen($body)."\n");
 exit(0);
 
 /**
- * @return list<array{file: string, pass1: string, pass2: string, pass3: string}>
+ * @return list<array{file: string, pass1: string, pass2: string, pass3: string}>|null null when the file cannot be opened
  */
-function readCsvRows(string $path): array
+function readCsvRows(string $path): ?array
 {
     $handle = fopen($path, 'rb');
     if ($handle === false) {
-        return [];
+        return null;
     }
 
     $header = fgetcsv($handle, null, ',', '"', '\\');
@@ -216,7 +234,9 @@ function renderTrackerMarkdown(
     float $pass2Min
 ): string {
     $total = count($rows);
+    $pass1Empty = 0;
     $pass1Yes = 0;
+    $pass2Pending = 0;
     $pass2Filled = 0;
     $pass3Eligible = 0;
     $pass3BelowBar = 0;
@@ -225,8 +245,14 @@ function renderTrackerMarkdown(
     $dirs = [];
 
     foreach ($rows as $row) {
+        if ($row['pass1'] === '') {
+            $pass1Empty++;
+        }
         if ($row['pass1'] === 'yes') {
             $pass1Yes++;
+            if ($row['pass2'] === '') {
+                $pass2Pending++;
+            }
         }
         if ($row['pass2'] !== '') {
             $pass2Filled++;
@@ -260,13 +286,23 @@ function renderTrackerMarkdown(
     }
 
     ksort($dirs);
+    // An inventory pass 1 has not read has no row waiting for pass 2 either, which is not the same as done.
+    if ($pass1Empty > 0) {
+        $pass2State = "**Not known yet:** pass 1 is empty for {$pass1Empty} of {$total} rows.";
+    } elseif ($pass1Yes === 0) {
+        $pass2State = '**Nothing to measure:** pass 1 marked no row `yes`.';
+    } elseif ($pass2Pending > 0) {
+        $pass2State = "**{$pass2Pending} left.**";
+    } else {
+        $pass2State = '**Done** for this inventory.';
+    }
     $pass2MinLabel = rtrim(rtrim(number_format($pass2Min, 1, '.', ''), '0'), '.');
 
     $lines = [
         TRACKER_MARKER,
         '## Coverage scope tracker',
         '',
-        'Living view of `storage/app/coverage-scope.csv` for #'.$issue.'. Refresh after each pass-2 / pass-3 batch with `publish-coverage-scope-comment.php`.',
+        'Living view of `'.$csvPath.'` for #'.$issue.'. Refresh after each pass-2 / pass-3 batch with `publish-coverage-scope-comment.php`.',
         '',
         '### Counts',
         '',
@@ -283,8 +319,8 @@ function renderTrackerMarkdown(
         '### Pass plan',
         '',
         '1. **Pass 1 (one set)**: `build-coverage-scope-csv.php --pass1`: FQCN referenced in `tests/`.',
-        '2. **Pass 2 (~30s batches)**: `--pass2 --batch=3` (calibrate per machine): line % for each `pass1=yes` row still empty. **Done** for this inventory.',
-        '3. **Pass 3 eligibility bar**: **'.$pass2MinLabel.'%** (p25 of the finished pass-2 distribution). Pass 2 stays the measured %; the bar only selects who enters pass 3.',
+        '2. **Pass 2 (~30s batches)**: `--pass2 --batch=3` (calibrate per machine): line % for each `pass1=yes` row still empty. '.$pass2State,
+        '3. **Pass 3 eligibility bar**: **'.$pass2MinLabel.'%** (this repository\'s own pass 2 floor, passed as `--pass2-min`). Pass 2 stays the measured %; the bar only selects who enters pass 3.',
         '4. **Pass 3 (~30s batches)**: mutation-clean for each eligible row. `pass3_mutation_clean` = `yes` / `no` / short note for explained survivors.',
         '',
         'Local CSV path: `'.$csvPath.'`.',
@@ -351,7 +387,7 @@ function renderTrackerMarkdown(
     } else {
         $lines[] = '### Full inventory';
         $lines[] = '';
-        $lines[] = 'Omitted here: the compact full table is '.strlen($fullTable).' bytes and exceeds the GitHub comment budget. The Progress and directory tables above are the published view; the complete matrix stays in `storage/app/coverage-scope.csv`.';
+        $lines[] = 'Omitted here: the compact full table is '.strlen($fullTable).' bytes and exceeds the GitHub comment budget. The Progress and directory tables above are the published view; the complete matrix stays in `'.$csvPath.'`.';
         $lines[] = '';
     }
 
@@ -379,32 +415,49 @@ function renderFullTable(array $rows): string
 /**
  * Issue comment IDs whose bodies contain the tracker marker, oldest first.
  *
- * @return list<string>
+ * @return list<string>|null null when a page could not be read, which is not "no tracker comment"
  */
-function findTrackerCommentIds(string $repo, string $issue): array
+function findTrackerCommentIds(string $repo, string $issue): ?array
 {
     // Match contains() so a leading BOM / blank line still finds the comment;
-    // order by id ascending so index 0 is the original tracker to keep.
-    $cmd = [
-        'gh',
-        'api',
-        "repos/{$repo}/issues/{$issue}/comments?per_page=100",
-        '--jq',
-        '[.[] | select(.body | contains('.json_encode(TRACKER_MARKER).')) | .id] | sort | .[]',
-    ];
-
-    [$exit, $stdout] = runGh($cmd, null);
-    if ($exit !== 0 || trim($stdout) === '') {
-        return [];
-    }
-
+    // order by id ascending so index 0 is the original tracker to keep. Each page
+    // prints how many comments it held before the filter, so a short page ends the
+    // walk and an answer without that number is a failed read.
+    $perPage = 100;
     $ids = [];
-    foreach (preg_split('/\R/', trim($stdout)) ?: [] as $line) {
-        $line = trim($line);
-        if ($line !== '' && ctype_digit($line)) {
-            $ids[] = $line;
+
+    for ($page = 1; ; $page++) {
+        [$exit, $stdout, $stderr] = runGh(
+            [
+                'gh',
+                'api',
+                "repos/{$repo}/issues/{$issue}/comments?per_page={$perPage}&page={$page}",
+                '--jq',
+                'length, (.[] | select(.body | contains('.json_encode(TRACKER_MARKER).')) | .id)',
+            ],
+            null
+        );
+        $lines = array_map('trim', preg_split('/\R/', trim($stdout)) ?: []);
+        $held = (string) array_shift($lines);
+
+        if ($exit !== 0 || ! ctype_digit($held)) {
+            fwrite(STDERR, trim($stderr) !== '' ? trim($stderr)."\n" : "gh exit {$exit}, and no comment count on page {$page}\n");
+
+            return null;
+        }
+
+        foreach ($lines as $line) {
+            if (ctype_digit($line)) {
+                $ids[] = $line;
+            }
+        }
+
+        if ((int) $held < $perPage) {
+            break;
         }
     }
+
+    sort($ids, SORT_NUMERIC);
 
     return $ids;
 }

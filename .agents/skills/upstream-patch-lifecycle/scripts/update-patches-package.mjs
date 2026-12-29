@@ -13,10 +13,21 @@
 //   2. Where the package sits in `require-dev`, registers each declared patch the root
 //      `patches.json` lacks, leaving every other entry in place (a package in `require` is applied
 //      by the plugin from its own declaration, so nothing is registered there).
-//   3. Moves the package to the release: `composer update <package> --with-dependencies
-//      --no-plugins --no-scripts --with <package>:<version>`.
+//   3. Moves the package to the release, and nothing else: `composer update <package>
+//      --no-plugins --no-scripts --no-interaction --with <package>:<version>`. It then lists every
+//      package whose version changed in `composer.lock`.
 //   4. `composer patches-relock`, then `composer patches-repatch`.
 //   5. Runs `check-registered-patches.mjs` and fails when it does.
+//
+// ONLY THE NAMED PACKAGE MOVES (UAMS-Web/uams-claude-skills#1393). `--with-dependencies` let Composer
+// move packages nobody asked for. A patches package pins one exact version of the package it patches,
+// so a release that changes a pin needs that package to move too. The script compares each exact pin
+// in the release's `require` with `composer.lock` first. Where one differs it writes nothing, runs no
+// command, names the package and both versions, and exits 1; `--with-pinned` moves exactly those
+// packages, to exactly the pinned versions, in the same update. A requirement that is a range is left
+// to Composer, which fails the update when the locked version does not satisfy it. After the update, a
+// version change outside the request fails the run; a package added or removed is listed and does not,
+// because a package that moves may bring a requirement or drop one.
 //
 // A DESCRIPTION IS A KEY. Entries of one target are keyed by description, so a new entry whose
 // description is already taken cannot sit beside the old one. When the taken key points at a file of
@@ -39,14 +50,16 @@
 //
 // EXIT CODES
 //     0  the consumer is on the release and the check passed (or, with --dry-run, the plan printed)
-//     1  a step failed, or the final check reported an unregistered patch
+//     1  a step failed, the release needs a pinned package moved and --with-pinned was not given, a
+//        package outside the request moved, or the final check reported an unregistered patch
 //     2  the script could not answer: bad arguments, an unreadable file, or a failing control
 //
 // USAGE
 //     node .claude/skills/upstream-patch-lifecycle/scripts/update-patches-package.mjs \
 //         --package uams-web/patches-<name> --release vX.Y.Z [--root <dir>] [--dry-run] \
-//         [--manifest <file>]
+//         [--with-pinned] [--manifest <file>]
 //
+//     --with-pinned      also move each package the release pins to another version than composer.lock has
 //     --manifest <file>  read the package's composer.json from a local file instead of GitHub
 //                        (the default reads it over REST at the release tag with `gh api`)
 
@@ -159,6 +172,41 @@ export function lockedVersion(lock, pkg) {
     return all.find((entry) => String(entry.name).toLowerCase() === pkg)?.version
 }
 
+/** A version for comparison: no leading `v`, no trailing `.0` parts. */
+const comparable = (version) => String(version).trim().toLowerCase().replace(/^v/, '').replace(/(\.0)+$/, '')
+
+/** The version an exact constraint pins (`5.0.2`, `v5.0.2`, `=5.0.2`), or undefined for a range. */
+export function exactPin(constraint) {
+    return /^=?\s*v?(\d+(?:\.\d+)*(?:-[\w.]+)?)$/.exec(String(constraint).trim())?.[1]
+}
+
+/**
+ * The packages a release pins to another version than the lock has, as `{ name, from, to }`. A package
+ * the lock does not hold is not a move, and a range is Composer's to judge.
+ */
+export function pinMoves(manifest, lock) {
+    const moves = []
+    for (const [name, constraint] of Object.entries(manifest?.require ?? {})) {
+        const to = exactPin(constraint)
+        const from = lockedVersion(lock, name.toLowerCase())
+        if (to !== undefined && from !== undefined && comparable(from) !== comparable(to)) {
+            moves.push({ name: name.toLowerCase(), from, to })
+        }
+    }
+    return moves
+}
+
+/** Every package whose version differs between two locks, as `{ name, from, to }`; `from` or `to` is undefined for one added or removed. */
+export function lockChanges(before, after) {
+    const versions = (lock) => new Map([...(lock?.packages ?? []), ...(lock?.['packages-dev'] ?? [])].map((entry) => [String(entry.name).toLowerCase(), entry.version]))
+    const old = versions(before)
+    const now = versions(after)
+    return [...new Set([...old.keys(), ...now.keys()])]
+        .sort()
+        .filter((name) => old.get(name) !== now.get(name))
+        .map((name) => ({ name, from: old.get(name), to: now.get(name) }))
+}
+
 const readJson = (path, label) => {
     try {
         return JSON.parse(readFileSync(path, 'utf8'))
@@ -194,7 +242,7 @@ const stringify = (value) => `${JSON.stringify(value, null, 4)}\n`
  *
  * @returns {{ code: number, lines: string[] }}
  */
-export function update({ root, pkg, release, dryRun, manifest, deps = {} }) {
+export function update({ root, pkg, release, dryRun, withPinned = false, manifest, deps = {} }) {
     const composer = deps.composer ?? runComposer
     const lines = []
     const version = release.replace(/^v/, '')
@@ -209,6 +257,7 @@ export function update({ root, pkg, release, dryRun, manifest, deps = {} }) {
     let composerJson
     let lock
     let patchesJson = {}
+    let releaseManifest
     let declared
     let vendorDir = 'vendor'
     try {
@@ -219,7 +268,8 @@ export function update({ root, pkg, release, dryRun, manifest, deps = {} }) {
         }
         // A root with a custom Composer vendor-dir registers the package's `vendor/...` paths under it.
         vendorDir = vendorDirOf(composerJson)
-        declared = declaredFrom(manifest ?? (deps.fetchManifest ?? fetchManifest)(pkg, release)).map((patch) => ({ ...patch, file: mapToVendorDir(patch.file, vendorDir) }))
+        releaseManifest = manifest ?? (deps.fetchManifest ?? fetchManifest)(pkg, release)
+        declared = declaredFrom(releaseManifest).map((patch) => ({ ...patch, file: mapToVendorDir(patch.file, vendorDir) }))
     } catch (error) {
         return { code: 2, lines: [`update-patches-package: ${error.message}`] }
     }
@@ -262,8 +312,16 @@ export function update({ root, pkg, release, dryRun, manifest, deps = {} }) {
     for (const patch of registration.stale) {
         lines.push(`  WARNING: patches.json registers ${patch.file}, which ${release} no longer declares; remove it by hand, or the install fails on a missing file.`)
     }
+    const pinned = pinMoves(releaseManifest, lock)
+    for (const move of pinned) {
+        lines.push(`  pin: ${release} requires ${move.name} ${move.to}, and composer.lock has ${move.from}.`)
+    }
+    if (pinned.length > 0 && !withPinned) {
+        lines.push(`update-patches-package: FAIL: ${pkg} ${release} cannot be installed without moving ${pinned.map((move) => move.name).join(', ')} too. Nothing was written and no command ran. Run this again with --with-pinned to move ${pinned.length === 1 ? 'that package to its pinned version' : 'those packages to their pinned versions'} in the same update.`)
+        return { code: 1, lines }
+    }
     const commands = [
-        ['update', pkg, '--with-dependencies', '--no-plugins', '--no-scripts', '--no-interaction', '--with', `${pkg}:${version}`],
+        ['update', pkg, ...pinned.map((move) => move.name), '--no-plugins', '--no-scripts', '--no-interaction', '--with', `${pkg}:${version}`, ...pinned.flatMap((move) => ['--with', `${move.name}:${move.to}`])],
         ['patches-relock', '--no-interaction'],
         ['patches-repatch', '--no-interaction'],
     ]
@@ -286,10 +344,29 @@ export function update({ root, pkg, release, dryRun, manifest, deps = {} }) {
         const status = composer(command, root)
         if (status !== 0) {
             const touched = [...(changedPatches ? ['patches.json was rewritten'] : []), ...(ran.length > 0 ? [`composer ${ran.join(', composer ')} already ran, so composer.lock, patches.lock.json or vendor/ may have changed`] : [])]
-            lines.push(`update-patches-package: FAIL: composer ${command[0]} exited ${status}. ${touched.length > 0 ? `${touched.join('; ')}: review git diff before running anything else.` : 'Before this command the script had changed no file.'}`)
+            lines.push(`update-patches-package: FAIL: composer ${command[0]} exited ${status}. ${touched.length > 0 ? `${touched.join('; ')}: review git diff before running anything else.` : 'Before this command the script had changed no file.'}${command[0] === 'update' ? ' The update holds every package it does not name at its locked version: where the output above names another package that has to move, move that one in its own change first.' : ''}`)
             return { code: 1, lines }
         }
         ran.push(command[0])
+        if (command[0] === 'update') {
+            let changes
+            try {
+                changes = lockChanges(lock, readJson(lockPath, 'composer.lock'))
+            } catch (error) {
+                lines.push(`update-patches-package: FAIL: after composer update, ${error.message}`)
+                return { code: 1, lines }
+            }
+            lines.push(changes.length === 0 ? '  moved in composer.lock: no package version changed.' : `  moved in composer.lock: ${changes.length} package(s):`)
+            for (const change of changes) {
+                lines.push(`    ${change.name} ${change.from ?? '(not locked)'} -> ${change.to ?? '(removed)'}`)
+            }
+            const requested = new Set([pkg, ...pinned.map((move) => move.name)])
+            const others = changes.filter((change) => change.from !== undefined && change.to !== undefined && !requested.has(change.name))
+            if (others.length > 0) {
+                lines.push(`update-patches-package: FAIL: composer update moved ${others.map((change) => change.name).join(', ')}, which was not asked for. No relock ran; composer.lock${changedPatches ? ' and patches.json have' : ' has'} changed: review git diff before running anything else.`)
+                return { code: 1, lines }
+            }
+        }
     }
     const check = checkRoot(root)
     lines.push(...check.lines)
@@ -303,12 +380,14 @@ export function update({ root, pkg, release, dryRun, manifest, deps = {} }) {
 
 /** Parse argv; returns `{ options }` or `{ error }`. */
 export function parseArgs(argv) {
-    const options = { root: process.cwd(), dryRun: false }
+    const options = { root: process.cwd(), dryRun: false, withPinned: false }
     for (let i = 0; i < argv.length; i++) {
         const arg = argv[i]
         const value = () => (argv[i + 1] !== undefined && !argv[i + 1].startsWith('--') ? argv[++i] : undefined)
         if (arg === '--dry-run') {
             options.dryRun = true
+        } else if (arg === '--with-pinned') {
+            options.withPinned = true
         } else if (arg === '--package') {
             options.pkg = value()
         } else if (arg === '--release') {
@@ -355,7 +434,7 @@ export function main(argv = process.argv.slice(2), deps = {}) {
             return 2
         }
     }
-    const { code, lines } = update({ root: options.root, pkg: options.pkg, release: options.release, dryRun: options.dryRun, manifest, deps })
+    const { code, lines } = update({ root: options.root, pkg: options.pkg, release: options.release, dryRun: options.dryRun, withPinned: options.withPinned, manifest, deps })
     for (const line of lines) {
         ;(code === 0 ? console.log : console.error)(line)
     }

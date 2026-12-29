@@ -1,7 +1,7 @@
 name: CI chain
 
-# cspell:ignore vitest vite mktemp esac isready
-# vitest and vite are the names of inputs and of the tools they switch on, mktemp is the command a step runs and isready is part of the name pg_isready, so none can be reworded.
+# cspell:ignore vitest vite mktemp esac isready EBADENGINE swiftshader
+# vitest and vite are the names of inputs and of the tools they switch on, mktemp is the command a step runs, isready is part of the name pg_isready, EBADENGINE is npm's error code and swiftshader is part of the Chromium switch --enable-unsafe-swiftshader, so none can be reworded.
 
 # Template: .claude/skills/code-quality/templates/ci-reusable.yml in UAMS-Web/uams-claude-skills,
 # published as .github/workflows/ci.yml in UAMS-Web/uams-ci-workflows (UAMS-Web/uams-claude-skills#485).
@@ -55,7 +55,7 @@ name: CI chain
 # UAMS-Web/uams-claude-skills#478 (see the code-quality skill).
 #
 # `browser-tests` is one more optional job, off unless the caller sets `browser-tests: true` (UAMS-Web/uams-claude-skills#1303). It
-# runs after `pint` like `vite-build`, installs Chromium for Playwright on a Linux runner, and runs `browser-tests-command` (default
+# installs Chromium for Playwright on a Linux runner, and runs `browser-tests-command` (default
 # `npm run test:browser`), which starts whatever server its tests need. A failing command fails the chain only for a caller that
 # turned the job on; for any other the job is skipped, which `result` accepts.
 #
@@ -64,12 +64,17 @@ name: CI chain
 # `composer stan` and `composer test`, so a change in a newer `statamic/cms` release fails here before a host finds it. A caller that
 # requires the dev-only `uams-web/patches-statamic-cms` has it dropped first, since a host never installs it; a caller that does not is left as it is.
 #
+# `compatibility-highest-advisory` makes that job non-blocking, off unless the caller sets it (UAMS-Web/uams-claude-skills#1333, #1339). With both inputs on, the
+# job carries `continue-on-error`, so it reads `success` to `result` and to a caller's job that calls this workflow, while its failing step stays red in the
+# log and a `::warning::` names the resolved `statamic/cms`. A caller that holds `statamic/cms` below the newest release can use the job as an early warning
+# without losing `Chain result` or its own aggregate as a required check. With the input unset a failing leg fails the chain as before.
+#
 # `js-mutation` is another optional job, off unless the caller sets `js-mutation: true` (UAMS-Web/uams-claude-skills#1313). It runs StrykerJS
 # with its Vitest runner over the caller's JavaScript source: the files under `js-mutation-paths` (default `src`) that a pull request or a
 # push changes, or every one of them on any other event. The caller keeps its own `stryker.config.*` and installs StrykerJS as dev
 # dependencies. The job plans the files and checks the JSON report with the `js-mutate` action of UAMS-Web/uams-ci-workflows
 # (UAMS-Web/uams-ci-workflows#216), and fails on a survivor, an uncovered mutant, or an annotation (`// Stryker disable next-line <mutator>: <reason>`)
-# with no reason or one that ignores too many mutants on a line. It runs after `pint` like `vitest`, on a Linux runner.
+# with no reason or one that ignores too many mutants on a line. It runs on a Linux runner.
 #
 # Three more optional jobs serve a WordPress plugin (UAMS-Web/uams-claude-skills#607): `floor-lint` (inputs
 # `floor-lint-php` and `floor-lint-command`), `download-archive` (`download-archive-command`) and `phpcs`
@@ -115,7 +120,7 @@ name: CI chain
 # skill's check-mutate-ignore-breadth.php, which counts the mutants each annotation removes with the installed plugin and
 # fails on one that removes none or too many, outside the caller's `tests/mutate-ignore-breadth.baseline.json`. It reads
 # the same `mutate-ignore-paths`, takes `mutate-ignore-breadth-timeout-minutes` (default 60), and passes with a notice
-# for a caller that does not have the script.
+# only for callers without the script, the Pest skill, a sync entry for the script or a breadth baseline.
 #
 # What the `mutate` job mutates depends on the caller's event (UAMS-Web/uams-claude-skills#532). A pull request and
 # a push mutate only the PHP files under `mutate-paths` that the commit adds, changes or renames, so a run costs what
@@ -190,7 +195,8 @@ name: CI chain
 # chain's `mutate` job gates, and it keeps other jobs beside the call whatever the chain does. A second such caller
 # is a reason to look again.
 #
-# The final `result` job `needs:` every job, runs `if: always()`, and fails unless each needed job succeeded.
+# The final `result` job `needs:` every job, runs unless the whole run is canceled (`if: ${{ !cancelled() }}`), and fails
+# unless each needed job succeeded.
 # A needed job reports `skipped` only when its input switched it off, and that is the one skip it accepts.
 
 on:
@@ -261,7 +267,7 @@ on:
         type: number
         default: 60
       mutate-ignore-paths:
-        description: Space-separated paths the mutate-ignore and mutate-ignore-breadth jobs scan for `@pest-mutate-ignore` annotations (UAMS-Web/uams-claude-skills#534). Empty keeps each script's own default, whichever of app, src and tests exist, and includes as well for mutate-ignore-breadth. A WordPress plugin names its source directory, such as includes.
+        description: Space-separated paths the mutate-ignore and mutate-ignore-breadth jobs scan for `@pest-mutate-ignore` annotations (UAMS-Web/uams-claude-skills#534). Empty reads whichever of app, src and tests exist, with each existing entry of mutate-paths for mutate-ignore, and with includes for mutate-ignore-breadth. A WordPress plugin names its source directory, such as includes.
         type: string
         default: ''
       mutate-paths:
@@ -305,7 +311,7 @@ on:
         type: boolean
         default: false
       mutate-changed-coverage-command:
-        description: On a pull request or a push, collect coverage only from the test files that cover the changed files, in place of running the whole suite first (UAMS-Web/uams-ci-workflows#162). The command runs with --configuration naming a copy of phpunit.xml whose only suite lists the chosen test files, and writes a PHP coverage report to the path in MUTATE_COVERAGE_OUT, such as vendor/bin/pest --coverage-php="$MUTATE_COVERAGE_OUT". The files are chosen from the report of the base branch's latest full pass, which has to set this input and mutate-shared-coverage to keep one, plus the test files the change touches. A run with no such report, with a test in the report it cannot find, with no test to run, whose chosen tests fail or whose coverage reaches no line of a changed file runs its own initial suite and says so. Empty, the default, changes nothing.
+        description: On a pull request or a push, collect coverage only from the test files that cover the changed files, in place of running the whole suite first (UAMS-Web/uams-ci-workflows#162). The command runs with --configuration naming a copy of phpunit.xml whose only suite lists the chosen test files, and writes a PHP coverage report to the path in MUTATE_COVERAGE_OUT, such as vendor/bin/pest --coverage-php="$MUTATE_COVERAGE_OUT". The files are chosen from the report of the base branch's latest full pass, which has to set this input and mutate-shared-coverage to keep one, plus the test files the change touches, plus the test files changed between the commit the report was built on and the change's base (UAMS-Web/uams-ci-workflows#243). A run with no such report, whose cache entry names no commit, whose report commit is not in the checkout and cannot be fetched, with a test in the report it cannot find, with no test to run, whose chosen tests fail or whose coverage reaches no line of a changed file runs its own initial suite and says so. Empty, the default, changes nothing.
         type: string
         default: ''
       mutate-changed-report-uncovered:
@@ -372,6 +378,10 @@ on:
         description: Run the compatibility-highest job, which raises statamic/cms and its dependencies to the newest versions the caller's constraint allows in the runner, then runs composer stan and composer test (UAMS-Web/uams-claude-skills#1306). A caller that requires the dev-only uams-web/patches-statamic-cms has it dropped first. Off by default, so no caller changes until it asks.
         type: boolean
         default: false
+      compatibility-highest-advisory:
+        description: Make the compatibility-highest job advisory (UAMS-Web/uams-claude-skills#1333, UAMS-Web/uams-claude-skills#1339). With compatibility-highest also true, the job carries continue-on-error, so a failing leg stays red in its log, with the resolved statamic/cms version, and a warning annotation names it, but the job reads success to the Chain result job and to a caller's job that calls this workflow. A cancelled leg still fails Chain result. Off by default, so a failing leg fails the chain unless the caller asks.
+        type: boolean
+        default: false
       js-mutation:
         description: Run the js-mutation job, which mutates the caller's JavaScript source with StrykerJS and its Vitest runner, over the files a pull request or push changes or, on any other event, every file under js-mutation-paths (UAMS-Web/uams-claude-skills#1313). The caller keeps its own stryker.config.* and installs StrykerJS as dev dependencies. Off by default, so no caller changes until it asks.
         type: boolean
@@ -397,9 +407,13 @@ on:
         type: string
         default: ''
       pest-command:
-        description: The command the pest job runs (UAMS-Web/uams-claude-skills#607). The default, composer test, runs with a JUnit report and the skip-baseline and slowest-class checks that read it; any other command runs as given and those two checks are skipped, because no report is written.
+        description: The command the pest job runs (UAMS-Web/uams-claude-skills#607). The default, composer test, runs with a JUnit report and the skip-baseline and slowest-class checks that read it; any other command runs as given, and those two checks are skipped unless pest-report names the report the command writes.
         type: string
         default: composer test
+      pest-report:
+        description: The path of the JUnit report a custom pest-command writes, such as junit.xml or build/pest.xml (UAMS-Web/uams-ci-workflows#250). Set, the skip-baseline and slowest-class checks run on that report after the command, and the job fails when the command wrote no report or an empty one. Empty, the default, skips both checks for a custom command. Ignored with the default pest-command, which writes junit.xml itself.
+        type: string
+        default: ''
       pest-postgres-image:
         description: A postgres image, such as postgres:17, that the pest job starts as a database service on 127.0.0.1 port 5432 (UAMS-Web/uams-claude-skills#1007). The default, empty, starts no service. The service is Linux only, so a pest job that also asks for a Windows or macOS leg fails there. Only the pest job gets it; the changed-tests and mutate jobs have no database, and a suite that needs one for them keeps those jobs in the caller (decided on UAMS-Web/uams-claude-skills#1042; the header comment says why).
         type: string
@@ -413,7 +427,7 @@ on:
         type: string
         default: postgres
       pest-mysql-image:
-        description: A mysql image, such as mysql:8.4, that the pest job starts as a database service on 127.0.0.1 port 3306 (UAMS-Web/uams-claude-skills#1074). The user is root with no password, and the database is pest-mysql-database. The default, empty, starts no service. The service is Linux only, so a pest job that also asks for a Windows or macOS leg fails there. Only the pest job gets it; the changed-tests and mutate jobs have no database, and a suite that needs one for them keeps those jobs in the caller (decided on UAMS-Web/uams-claude-skills#1042 for PostgreSQL, and the same here). The WordPress mutation job's MySQL service is its own (mutate-wordpress-image).
+        description: A mysql image, such as mysql:8.4, that the pest job starts as a database service on 127.0.0.1 port 3306 (UAMS-Web/uams-claude-skills#1074). The user is root with no password, and the database is pest-mysql-database. The default, empty, starts no service. The service is Linux only, so a pest job that also asks for a Windows or macOS leg fails there. Only the pest job gets it; the changed-tests and mutate jobs have no database, and a suite that needs one for them keeps those jobs in the caller (decided on UAMS-Web/uams-claude-skills#1042 for PostgreSQL, and the same here). The WordPress mutation job's MySQL service is its own (mutate-wordpress-database-image).
         type: string
         default: ''
       pest-mysql-database:
@@ -473,13 +487,17 @@ on:
         type: string
         default: ''
       changed-tests:
-        description: Run the changed-tests job, which runs a pull request's changed test files against the base branch's source and reports each file (UAMS-Web/uams-claude-skills#876, decided on #865). It reports and never gates, so only a comparison that could not run fails it. On an event other than a pull request it passes without checking out or installing anything (UAMS-Web/uams-ci-workflows#174). On by default (UAMS-Web/uams-claude-skills#1090); pass `false` to turn it off, as a suite whose unit tests need a database or host application must. Needs the `pest-testing` skill's changed-tests-against-base.mjs.
+        description: Run the changed-tests job, which runs a pull request's changed test files against the base branch's source and reports each file (UAMS-Web/uams-claude-skills#876, decided on UAMS-Web/uams-claude-skills#865). It reports and never gates, so only a comparison that could not run fails it. On an event other than a pull request the job is skipped, and the result job accepts that skip (UAMS-Web/uams-ci-workflows#273). On by default (UAMS-Web/uams-claude-skills#1090); pass `false` to turn it off, as a suite whose unit tests need a database or host application must. Needs the `pest-testing` skill's changed-tests-against-base.mjs.
         type: boolean
         default: true
       changed-tests-paths:
         description: The test directories the changed-tests job compares, space-separated and relative to the repository root, with no spaces inside a path. Each becomes a `--tests` argument of the script. Name only directories whose tests run without a host application, such as `tests/Unit tests/Integration`. A directory the repository does not have selects no file, so the job reports nothing to compare and succeeds.
         type: string
         default: tests/Unit
+      changed-tests-exclude:
+        description: Directories the changed-tests job leaves out, space-separated and relative to the repository root, with no spaces inside a path (UAMS-Web/uams-claude-skills#1394). Each becomes an `--exclude` argument of the script, for a suite the root Pest cannot load that sits below a compared directory, such as `tests/Integration` where `changed-tests-paths` is `tests`. The report names each changed test file left out. Needs a `pest-testing` skill whose changed-tests-against-base.mjs has the option; an older copy fails the job.
+        type: string
+        default: ''
       spell:
         description: Run the spell job, which checks spelling with the caller's own cspell and its `cspell.json` and word lists (UAMS-Web/uams-ci-workflows#222). On a pull request it checks only the changed files whose names end in md, php, js, mjs, ts, vue, yml or yaml, and passes with a notice when none changed or `cspell.json` excludes every one; on any other event it runs spell-command, the whole-tree check. It installs with `npm ci`, so cspell must be in the caller's `package-lock.json`, and it fails when cspell is not installed. Needs no PHP. Off by default; a caller that leaves it off sees no new job.
         type: boolean
@@ -553,32 +571,42 @@ jobs:
       # Fails when composer.json and composer.lock have drifted apart.
       - run: composer validate --no-check-publish --no-check-all
 
-  synced-files:
-    name: Synced files (no hand-edited rules or skills) (${{ matrix.os }})
-    # Legs: Linux only. It hashes tracked files against the sync manifest; the repository pins line endings, so the bytes match on every platform.
+  # Six checks that read tracked files with Node and nothing else, in one job. They were four jobs, each three to ten seconds
+  # on a runner of its own (UAMS-Web/uams-ci-workflows#273). Each check is a named step that runs whether or not an earlier one
+  # failed, so one run reports every fault and each check's result is read from its own step. A check that could not
+  # start, because the checkout or the Node setup failed, is skipped, and that failure fails the job.
+  tracked-files:
+    name: Tracked files (synced copies, emoji, em dashes, aggregate needs) (${{ matrix.os }})
+    # Legs: Linux only. It hashes and reads tracked files with Node alone; the repository pins line endings, so the bytes match on every platform, and the scripts have no platform branch.
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(contains(format(' {0} ', inputs.all-platform-jobs), ' synced-files ') && '["ubuntu-latest","windows-latest","macos-latest"]' || contains(format(' {0} ', inputs.windows-jobs), ' synced-files ') && '["ubuntu-latest","windows-latest"]' || '["ubuntu-latest"]') }}
+        os: ${{ fromJSON(contains(format(' {0} ', inputs.all-platform-jobs), ' tracked-files ') && '["ubuntu-latest","windows-latest","macos-latest"]' || contains(format(' {0} ', inputs.windows-jobs), ' tracked-files ') && '["ubuntu-latest","windows-latest"]' || '["ubuntu-latest"]') }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
 
       - uses: actions/setup-node@v7
+        id: node
         with:
           node-version: '22'
 
       # Fails, naming the file, when a synced rule or skill was edited by hand.
-      - run: node .claude/skills/synced-files/scripts/check-synced-files.mjs
+      - name: Synced files (no hand-edited rules or skills)
+        if: ${{ !cancelled() && steps.node.outcome == 'success' }}
+        run: node .claude/skills/synced-files/scripts/check-synced-files.mjs
 
       # Fails, naming the file, when a copy of a shared workflow differs from its template. A repository with no copy passes.
-      - run: node .claude/skills/synced-files/scripts/check-workflow-copies.mjs
+      - name: Workflow copies
+        if: ${{ !cancelled() && steps.node.outcome == 'success' }}
+        run: node .claude/skills/synced-files/scripts/check-workflow-copies.mjs
 
       # Fails, naming each patch file, when a locked uams-web/patches-* package declares a patch that
       # patches.lock.json does not record (UAMS-Web/uams-claude-skills#1064). A repository that locks no
       # such package passes, and so does one that does not carry the script.
       - name: Registered patches
+        if: ${{ !cancelled() && steps.node.outcome == 'success' }}
         shell: bash
         run: |
           script=.claude/skills/upstream-patch-lifecycle/scripts/check-registered-patches.mjs
@@ -588,68 +616,25 @@ jobs:
             echo "::notice::$script is not in this repository, so registered patches were not checked."
           fi
 
-  no-emoji:
-    name: No emoji in durable records (${{ matrix.os }})
-    # Legs: Linux only. It sweeps tracked prose for banned code points with Node alone; no platform branch in the script.
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: ${{ fromJSON(contains(format(' {0} ', inputs.all-platform-jobs), ' no-emoji ') && '["ubuntu-latest","windows-latest","macos-latest"]' || contains(format(' {0} ', inputs.windows-jobs), ' no-emoji ') && '["ubuntu-latest","windows-latest"]' || '["ubuntu-latest"]') }}
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version: '22'
-
       # Fails, naming the file, line and code point, when prose carries a banned glyph.
-      - run: node .claude/skills/writing-comments/scripts/check-no-emoji.mjs
-
-  no-em-dashes:
-    name: No em dashes in durable records (${{ matrix.os }})
-    # Legs: Linux only. It sweeps tracked prose for U+2014 with Node alone; no platform branch in the script.
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: ${{ fromJSON(contains(format(' {0} ', inputs.all-platform-jobs), ' no-em-dashes ') && '["ubuntu-latest","windows-latest","macos-latest"]' || contains(format(' {0} ', inputs.windows-jobs), ' no-em-dashes ') && '["ubuntu-latest","windows-latest"]' || '["ubuntu-latest"]') }}
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version: '22'
+      - name: No emoji in durable records
+        if: ${{ !cancelled() && steps.node.outcome == 'success' }}
+        run: node .claude/skills/writing-comments/scripts/check-no-emoji.mjs
 
       # Fails, naming the file and line, on an em dash outside the rule's carve-outs (UAMS-Web/uams-claude-skills#1319).
       # A repository that already carries some records them once with --write-baseline, which writes
       # .github/no-em-dash-baseline.json; a later run fails only where a file holds more than it recorded.
       # The pull request's title, body and commit messages are checked by the check-pr-em-dashes.yml workflow, not here.
-      - run: node .claude/skills/writing-comments/scripts/check-no-em-dashes.mjs
-
-  aggregate-needs:
-    name: Aggregate needs (${{ matrix.os }})
-    # Legs: Linux only. It parses the workflow files and the allow-list with Node alone; no platform branch in the script.
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: ${{ fromJSON(contains(format(' {0} ', inputs.all-platform-jobs), ' aggregate-needs ') && '["ubuntu-latest","windows-latest","macos-latest"]' || contains(format(' {0} ', inputs.windows-jobs), ' aggregate-needs ') && '["ubuntu-latest","windows-latest"]' || '["ubuntu-latest"]') }}
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version: '22'
+      - name: No em dashes in durable records
+        if: ${{ !cancelled() && steps.node.outcome == 'success' }}
+        run: node .claude/skills/writing-comments/scripts/check-no-em-dashes.mjs
 
       # Fails, naming the job, when a job is missing from the `needs:` list of `CI` or a
       # fixed required name is reported by no job. Allow-list: .github/aggregate-needs-allow.json.
       # A repository with no PHP may not receive the `code-quality` skill, which ships the script, so with `php-checks`
       # off an absent script is a notice. With it on, `node` fails on the absent file as before (UAMS-Web/uams-ci-workflows#165).
-      - name: Check the aggregate job's needs
+      - name: Aggregate needs
+        if: ${{ !cancelled() && steps.node.outcome == 'success' }}
         shell: bash
         env:
           PHP_CHECKS: ${{ inputs.php-checks }}
@@ -661,10 +646,34 @@ jobs:
             node "$script"
           fi
 
+      # Each job looks for its own id between spaces in the leg inputs, so a name no job has, or one with a comma or a line
+      # break beside it, would add no leg and say nothing (UAMS-Web/uams-ci-workflows#280). `JOBS` holds the id of every
+      # job that reads the inputs. The four jobs the checks above were have a message of their own.
+      - name: Every name in a leg input is a job
+        if: ${{ !cancelled() }}
+        shell: bash
+        env:
+          LEGS: ${{ inputs.all-platform-jobs }} ${{ inputs.windows-jobs }}
+          JOBS: composer-validate tracked-files pint rector phpstan mutation-smoke pest encoding-guard vitest vite-build browser-tests compatibility-highest js-mutation floor-lint download-archive phpcs guard dev-lint changed-tests spell parallel-safety integration integration-floor mutate-ignore mutate-ignore-breadth
+        run: |
+          failed=0
+          # `tr` and not `${LEGS,,}`: macOS ships bash 3.2, which has no such form.
+          IFS=' ' read -r -d '' -a names < <(printf '%s' "$LEGS" | tr '[:upper:]' '[:lower:]') || true
+          for id in "${names[@]}"; do
+            case " $JOBS " in *" $id "*) continue ;; esac
+            case "$id" in
+              synced-files|no-emoji|no-em-dashes|aggregate-needs)
+                echo "::error::all-platform-jobs or windows-jobs names $id, which is now a step of the tracked-files job. Name tracked-files instead." ;;
+              *)
+                echo "::error::all-platform-jobs or windows-jobs names $(printf '%q' "$id"), which is no job that reads them, so it adds no runner. Separate job ids with single spaces." ;;
+            esac
+            failed=1
+          done
+          exit "$failed"
+
   pint:
     name: Pint (${{ matrix.os }})
     if: inputs.php-checks
-    needs: [composer-validate, synced-files]
     # Legs: Linux only. Pint formats PHP source and reads the same rules on any platform.
     runs-on: ${{ matrix.os }}
     strategy:
@@ -717,7 +726,6 @@ jobs:
   rector:
     name: Rector (${{ matrix.os }})
     if: inputs.php-checks
-    needs: [pint]
     # Legs: Linux only. Rector reads PHP source and its own config; the result does not depend on the platform.
     runs-on: ${{ matrix.os }}
     strategy:
@@ -770,7 +778,6 @@ jobs:
   phpstan:
     name: PHPStan (${{ matrix.os }})
     if: inputs.php-checks
-    needs: [pint]
     # Legs: Linux only. PHPStan analyses PHP source; the result does not depend on the platform.
     runs-on: ${{ matrix.os }}
     strategy:
@@ -863,7 +870,6 @@ jobs:
   pest:
     name: Pest (${{ matrix.os }})
     if: inputs.pest
-    needs: [rector, phpstan]
     # Legs: all three. The suite is what runs on the platforms the code ships to: paths, command-line length, BSD tools, case-insensitive file systems.
     runs-on: ${{ matrix.os }}
     strategy:
@@ -972,8 +978,9 @@ jobs:
         if: inputs.pest-command == 'composer test'
         run: composer test -- --log-junit=junit.xml
 
-      # A `pest-command` other than the default runs as given. It writes no report, so the two checks
-      # below are skipped with it (UAMS-Web/uams-claude-skills#607). An empty command is a configuration
+      # A `pest-command` other than the default runs as given. It writes no report of its own accord, so the
+      # two checks below are skipped with it (UAMS-Web/uams-claude-skills#607) unless `pest-report` names the
+      # report the command writes (UAMS-Web/uams-ci-workflows#250). An empty command is a configuration
       # error and fails, never a silent pass.
       - name: Pest (custom command)
         if: inputs.pest-command != 'composer test'
@@ -982,14 +989,26 @@ jobs:
           COMMAND: ${{ inputs.pest-command }}
         run: |
           if [ -z "$COMMAND" ]; then echo "::error::pest-command is empty"; exit 1; fi
-          bash -c "$COMMAND"
+          bash -eo pipefail -c "$COMMAND"
+
+      # With `pest-report` set, the custom command has to have written that report: a missing or empty file
+      # fails the job here, so the checks below never read nothing and pass. The report is copied to
+      # `junit.xml`, where both checks read it.
+      - name: Pest report
+        if: ${{ !cancelled() && inputs.pest-command != 'composer test' && inputs.pest-report != '' }}
+        shell: bash
+        env:
+          REPORT: ${{ inputs.pest-report }}
+        run: |
+          if [ ! -s "$REPORT" ]; then echo "::error::pest-report names $REPORT, which the command did not write or left empty"; exit 1; fi
+          if [ "$REPORT" != junit.xml ]; then cp "$REPORT" junit.xml; fi
 
       # Fails when more tests were skipped than tests/skip-baseline.json records. On a pull request it also fails
       # on a band the change adds or edits without an owner and review date (UAMS-Web/uams-claude-skills#1322): the
       # base commit is fetched and passed as --base, and the checkout is the pull request's merge commit, so the
       # diff from the base is the change alone. A push or a scheduled run passes no --base and judges no owner.
       - name: Skip baseline
-        if: ${{ !cancelled() && inputs.pest-command == 'composer test' }}
+        if: ${{ !cancelled() && (inputs.pest-command == 'composer test' || inputs.pest-report != '') }}
         shell: bash
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
@@ -1005,13 +1024,12 @@ jobs:
       # The share check is skipped, and the step says so, when the summed class time is under the
       # share-floor-seconds input; the 900-second backstop is checked either way.
       - name: Slowest class
-        if: ${{ !cancelled() && inputs.pest-command == 'composer test' }}
+        if: ${{ !cancelled() && (inputs.pest-command == 'composer test' || inputs.pest-report != '') }}
         run: php .claude/skills/pest-testing/scripts/check-slowest-class.php --report=junit.xml --share-ceiling=25 --ceiling=900 --share-floor=${{ inputs.share-floor-seconds }}
 
   encoding-guard:
     name: Encoding guard (${{ matrix.os }})
     if: inputs.encoding-guard
-    needs: [pint]
     # Legs: Linux only. Seeded fault failed on all three platforms and the control passed on all three (UAMS-Web/uams-claude-skills#478), so one platform sees what three do.
     runs-on: ${{ matrix.os }}
     strategy:
@@ -1073,13 +1091,11 @@ jobs:
           COMMAND: ${{ inputs.encoding-guard-command }}
         run: |
           if [ -z "$COMMAND" ]; then echo "::error::encoding-guard is on but encoding-guard-command is empty"; exit 1; fi
-          bash -c "$COMMAND"
+          bash -eo pipefail -c "$COMMAND"
 
   vitest:
     name: JS unit tests (${{ matrix.os }})
-    # `pint` is skipped with `php-checks: false`, which would skip this job too without a status function (UAMS-Web/uams-ci-workflows#165).
-    if: ${{ !cancelled() && inputs.vitest && (needs.pint.result == 'success' || !inputs.php-checks) }}
-    needs: [pint]
+    if: inputs.vitest
     # Legs: all three. Evidence (UAMS-Web/uams-claude-skills#478): the suite is platform-gated, Windows skips 10 tests and the others 5, so the job runs different tests per platform. Suites can fork real git and Node processes, and durations differ by machine.
     runs-on: ${{ matrix.os }}
     strategy:
@@ -1109,13 +1125,13 @@ jobs:
       - name: Run the JS unit tests
         env:
           COMMAND: ${{ inputs.vitest-command }}
-        run: bash -c "$COMMAND"
+        run: |
+          if [ -z "$COMMAND" ]; then echo "::error::vitest is on but vitest-command is empty"; exit 1; fi
+          bash -eo pipefail -c "$COMMAND"
 
   vite-build:
     name: Vite build (${{ matrix.os }})
-    # `pint` is skipped with `php-checks: false`, which would skip this job too without a status function (UAMS-Web/uams-ci-workflows#165).
-    if: ${{ !cancelled() && inputs.vite-build && (needs.pint.result == 'success' || !inputs.php-checks) }}
-    needs: [pint]
+    if: inputs.vite-build
     # Legs: Linux only. Seeded fault failed on all three platforms and the control passed on all three (UAMS-Web/uams-claude-skills#478), so one platform sees what three do.
     runs-on: ${{ matrix.os }}
     strategy:
@@ -1186,13 +1202,13 @@ jobs:
       - name: Build the assets
         env:
           COMMAND: ${{ inputs.vite-build-command }}
-        run: bash -c "$COMMAND"
+        run: |
+          if [ -z "$COMMAND" ]; then echo "::error::vite-build is on but vite-build-command is empty"; exit 1; fi
+          bash -eo pipefail -c "$COMMAND"
 
   browser-tests:
     name: Browser tests (${{ matrix.os }})
-    # `pint` is skipped with `php-checks: false`, which would skip this job too without a status function (UAMS-Web/uams-ci-workflows#165).
-    if: ${{ !cancelled() && inputs.browser-tests && (needs.pint.result == 'success' || !inputs.php-checks) }}
-    needs: [pint]
+    if: inputs.browser-tests
     # Legs: Linux only. The job installs Chromium and its system libraries with the package manager of a Linux runner, and one platform shows what the caller's interface does in a browser.
     runs-on: ${{ matrix.os }}
     strategy:
@@ -1281,12 +1297,15 @@ jobs:
       - name: Run the browser tests
         env:
           COMMAND: ${{ inputs.browser-tests-command }}
-        run: bash -c "$COMMAND"
+        run: |
+          if [ -z "$COMMAND" ]; then echo "::error::browser-tests is on but browser-tests-command is empty"; exit 1; fi
+          bash -eo pipefail -c "$COMMAND"
 
   compatibility-highest:
     name: Compatibility highest statamic/cms (${{ matrix.os }})
     if: inputs.compatibility-highest
-    needs: [rector, phpstan]
+    # Under `compatibility-highest-advisory` a failing leg reads `success` to `result` and to a caller's job that calls this workflow (UAMS-Web/uams-claude-skills#1339), as `mutate-advisory` does for a failing shard.
+    continue-on-error: ${{ inputs.compatibility-highest-advisory }}
     # Legs: Linux only. The guard step reads `composer.json` and `patches.json` with `php -r`, and the job answers one question about the newest release, which one platform settles.
     runs-on: ${{ matrix.os }}
     strategy:
@@ -1359,11 +1378,16 @@ jobs:
       - run: composer stan
       - run: composer test
 
+      # Runs only when a step above failed under the advisory input, so the failure leaves an annotation beside the version it happened on.
+      - name: Report the advisory failure
+        if: ${{ failure() && inputs.compatibility-highest-advisory }}
+        run: |
+          version=$(composer show statamic/cms 2>/dev/null | grep -E '^versions' || echo "versions : unresolved")
+          echo "::warning::compatibility-highest failed against statamic/cms ($version); it is advisory, so the chain does not count it"
+
   js-mutation:
     name: JavaScript mutation (${{ matrix.os }})
-    # `pint` is skipped with `php-checks: false`, which would skip this job too without a status function (UAMS-Web/uams-ci-workflows#165).
-    if: ${{ !cancelled() && inputs.js-mutation && (needs.pint.result == 'success' || !inputs.php-checks) }}
-    needs: [pint]
+    if: inputs.js-mutation
     # Legs: Linux only. The job answers one question about the caller's JavaScript, which one platform settles, and a mutation run costs a multiple of a test run on every leg.
     runs-on: ${{ matrix.os }}
     strategy:
@@ -1490,7 +1514,7 @@ jobs:
           COMMAND: ${{ inputs.mutation-smoke-command }}
         run: |
           if [ -z "$COMMAND" ]; then echo "::error::mutation-smoke is on but mutation-smoke-command is empty"; exit 1; fi
-          bash -c "$COMMAND"
+          bash -eo pipefail -c "$COMMAND"
 
   floor-lint:
     name: Floor lint (PHP ${{ inputs.floor-lint-php }}) (${{ matrix.os }})
@@ -1519,7 +1543,7 @@ jobs:
           COMMAND: ${{ inputs.floor-lint-command }}
         run: |
           if [ -z "$COMMAND" ]; then echo "::error::floor-lint is on but floor-lint-command is empty"; exit 1; fi
-          bash -c "$COMMAND"
+          bash -eo pipefail -c "$COMMAND"
 
   download-archive:
     name: Download archive (${{ matrix.os }})
@@ -1547,12 +1571,11 @@ jobs:
           COMMAND: ${{ inputs.download-archive-command }}
         run: |
           if [ -z "$COMMAND" ]; then echo "::error::download-archive is on but download-archive-command is empty"; exit 1; fi
-          bash -c "$COMMAND"
+          bash -eo pipefail -c "$COMMAND"
 
   phpcs:
     name: phpcs (WordPress security sniffs) (${{ matrix.os }})
     if: inputs.phpcs
-    needs: [composer-validate]
     # Legs: Linux only. Decided on UAMS-Web/uams-claude-skills#607 from what the job reads, not from a seeded fault: phpcs reads PHP source and its own ruleset, the same files the same way on any platform. A caller that wants more names it in `all-platform-jobs`.
     runs-on: ${{ matrix.os }}
     strategy:
@@ -1610,7 +1633,7 @@ jobs:
           COMMAND: ${{ inputs.phpcs-command }}
         run: |
           if [ -z "$COMMAND" ]; then echo "::error::phpcs is on but phpcs-command is empty"; exit 1; fi
-          bash -c "$COMMAND"
+          bash -eo pipefail -c "$COMMAND"
 
   guard:
     name: Guard against tracked secrets or personal data (${{ matrix.os }})
@@ -1750,8 +1773,10 @@ jobs:
 
   changed-tests:
     name: Changed tests against base (${{ matrix.os }})
-    if: inputs.changed-tests
-    needs: [composer-validate]
+    # Only a pull request has a base to compare against, so any other event starts no runner (UAMS-Web/uams-ci-workflows#174,
+    # #273) and `result` accepts the skip for the same condition. The test matches the script's own: an event whose name
+    # starts with `pull_request`.
+    if: inputs.changed-tests && startsWith(github.event_name, 'pull_request')
     # Legs: Linux only. Decided on UAMS-Web/uams-claude-skills#876 from what the job reads, not from a seeded fault: the script diffs with git and runs the changed Pest files once, and its report is the same on any platform. A caller that wants more names it in `all-platform-jobs`.
     runs-on: ${{ matrix.os }}
     strategy:
@@ -1763,24 +1788,8 @@ jobs:
       run:
         shell: bash
     steps:
-      # Only a pull request has a base to compare against (UAMS-Web/uams-ci-workflows#174). On a push, a schedule or a
-      # manual dispatch the job checks out nothing and installs nothing, and passes, so `result` and a caller's `needs:`
-      # read `success` as before. The test matches the script's own: an event whose name starts with `pull_request`.
-      - name: Find a pull request to compare
-        id: event
-        env:
-          EVENT: ${{ github.event_name }}
-        run: |
-          if [[ "$EVENT" == pull_request* ]]; then
-            echo "compare=true" >> "$GITHUB_OUTPUT"
-            echo "$EVENT run: comparing the changed tests against the base branch."
-          else
-            echo "compare=false" >> "$GITHUB_OUTPUT"
-            echo "$EVENT is not a pull request, so there is nothing to compare; the job checks out and installs nothing."
-          fi
       # `fetch-depth: 0` is what makes the base branch present; without it the script fails and names that cause.
-      - if: steps.event.outputs.compare == 'true'
-        uses: actions/checkout@v7
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - name: Read the PHP pin
@@ -1802,7 +1811,7 @@ jobs:
             echo "config.platform.php is $pin; installing PHP $minor."
           fi
       - name: Install the declared PHP extensions
-        if: steps.event.outputs.compare == 'true' && inputs.extensions != ''
+        if: inputs.extensions != ''
         uses: shivammathur/setup-php@v2
         env:
           fail-fast: 'true'
@@ -1810,12 +1819,10 @@ jobs:
           php-version: ${{ steps.php.outputs.minor }}
           coverage: none
           extensions: ${{ inputs.extensions }}
-      - if: steps.event.outputs.compare == 'true'
-        uses: ./.github/actions/setup
+      - uses: ./.github/actions/setup
         with:
           php-version: ${{ steps.php.outputs.minor }}
       - name: Report pinned and installed PHP
-        if: steps.event.outputs.compare == 'true'
         shell: bash
         env:
           PINNED: ${{ steps.php.outputs.pinned }}
@@ -1827,15 +1834,16 @@ jobs:
       # The base branch reaches the script through the environment (GITHUB_BASE_REF), and the paths through TEST_PATHS,
       # so no expression sits in `run:`. An empty path list is a configuration error and fails, never a silent pass.
       - name: Changed tests against base
-        if: steps.event.outputs.compare == 'true'
         env:
           TEST_PATHS: ${{ inputs.changed-tests-paths }}
+          EXCLUDED_PATHS: ${{ inputs.changed-tests-exclude }}
         run: |
           # Globbing is off so a path is never expanded against the checkout.
           set -f
           args=()
           for p in $TEST_PATHS; do args+=(--tests "$p"); done
           if [ ${#args[@]} -eq 0 ]; then echo "::error::changed-tests is on but changed-tests-paths is empty"; exit 1; fi
+          for p in $EXCLUDED_PATHS; do args+=(--exclude "$p"); done
           node .claude/skills/pest-testing/scripts/changed-tests-against-base.mjs "${args[@]}"
 
   spell:
@@ -1853,9 +1861,10 @@ jobs:
         shell: bash
     steps:
       # A pull request needs the base branch to list its changed files, which a shallow checkout lacks.
+      # The depths are quoted: an unquoted 0 is falsy, so the expression would give 1 on every event.
       - uses: actions/checkout@v7
         with:
-          fetch-depth: ${{ startsWith(github.event_name, 'pull_request') && 0 || 1 }}
+          fetch-depth: ${{ startsWith(github.event_name, 'pull_request') && '0' || '1' }}
 
       - uses: actions/setup-node@v7
         with:
@@ -1880,13 +1889,21 @@ jobs:
           BASE_REF: ${{ github.base_ref }}
           COMMAND: ${{ inputs.spell-command }}
         run: |
+          # Checked on a pull request too, where the command does not run, so the mistake shows before the merge.
+          if [ -z "$COMMAND" ]; then echo "::error::spell is on but spell-command is empty"; exit 1; fi
           if [[ "$EVENT" != pull_request* ]]; then
             echo "$EVENT run: running the whole-tree command: $COMMAND"
-            bash -c "$COMMAND"
+            bash -eo pipefail -c "$COMMAND"
             exit 0
           fi
           if ! git rev-parse --verify --quiet "origin/$BASE_REF" > /dev/null; then
             echo "::error::origin/$BASE_REF is not in the checkout, so the changed files cannot be listed"
+            exit 1
+          fi
+          # A file, not `< <(git diff ...)`: bash drops the status of a command there, so a failed diff read as no changed file.
+          list=$(mktemp)
+          if ! git diff --name-only --diff-filter=d -z "origin/$BASE_REF...HEAD" > "$list"; then
+            echo "::error::git could not compare origin/$BASE_REF with HEAD, so the changed files cannot be listed"
             exit 1
           fi
           files=()
@@ -1894,7 +1911,7 @@ jobs:
             case "$f" in
               *.md|*.php|*.js|*.mjs|*.ts|*.vue|*.yml|*.yaml) files+=("$f") ;;
             esac
-          done < <(git diff --name-only --diff-filter=d -z "origin/$BASE_REF...HEAD")
+          done < "$list"
           if [ ${#files[@]} -eq 0 ]; then
             echo "::notice::No changed file ends in md, php, js, mjs, ts, vue, yml or yaml, so there is nothing to spell check."
             exit 0
@@ -1975,7 +1992,6 @@ jobs:
   integration:
     name: Integration (${{ matrix.os }})
     if: inputs.integration
-    needs: [rector, phpstan]
     # Legs: Linux only. The `wordpress-integration` action starts a database container, which it does on Linux alone.
     runs-on: ${{ matrix.os }}
     strategy:
@@ -2040,7 +2056,6 @@ jobs:
   integration-floor:
     name: Integration floor (${{ matrix.os }})
     if: inputs.integration
-    needs: [rector, phpstan]
     # Legs: Linux only. The `wordpress-integration` action starts a database container, which it does on Linux alone.
     runs-on: ${{ matrix.os }}
     strategy:
@@ -2096,21 +2111,24 @@ jobs:
   # file; scripts/check-templates.mjs in UAMS-Web/uams-claude-skills checks it.
   result:
     name: Chain result
-    needs: [composer-validate, synced-files, no-emoji, no-em-dashes, aggregate-needs, pint, rector, phpstan, mutation, pest, encoding-guard, vitest, vite-build, mutation-smoke, floor-lint, download-archive, phpcs, guard, dev-lint, changed-tests, integration, integration-floor, browser-tests, compatibility-highest, js-mutation, spell, parallel-safety]
-    if: always()
+    needs: [composer-validate, tracked-files, pint, rector, phpstan, mutation, pest, encoding-guard, vitest, vite-build, mutation-smoke, floor-lint, download-archive, phpcs, guard, dev-lint, changed-tests, integration, integration-floor, browser-tests, compatibility-highest, js-mutation, spell, parallel-safety]
+    # Not `always()`: a run that a newer push replaced would stay open until this job had a runner (UAMS-Web/uams-ci-workflows#287).
+    # The caller's `CI` job keeps `always()`, since it is the check a ruleset requires.
+    if: ${{ !cancelled() }}
     # Legs: Linux only. It reads job results with jq.
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       # `skipped` and `cancelled` fail as well as `failure`, except that an optional job its input
-      # switched off is `skipped` by design. Under `mutate-advisory` a failing `mutate` shard reads `success` here:
+      # switched off is `skipped` by design, and so is `changed-tests` on an event that is not a pull request
+      # (UAMS-Web/uams-ci-workflows#273). Under `mutate-advisory` a failing `mutate` shard reads `success` here:
       # the shard carries `continue-on-error` inside mutate.yml (#87), and the `mutation` job that calls it
       # reports `success` for it, while `mutate-plan` and `mutate-coverage` failing still fail `mutation` and so this
       # job (UAMS-Web/uams-ci-workflows#68, measured for the nested call in #100).
       - name: Every needed job succeeded
         env:
           NEEDS: ${{ toJSON(needs) }}
-          SWITCHED_OFF: ${{ format('{0}{1}{2}{3}{4}{5}{6}{7}{8}{9}{10}{11}{12}{13}{14}{15}{16}{17}{18}', !inputs.pest && 'pest ' || '', !inputs.encoding-guard && 'encoding-guard ' || '', !inputs.vitest && 'vitest ' || '', !inputs.vite-build && 'vite-build ' || '', !inputs.mutation-smoke && 'mutation-smoke ' || '', !inputs.floor-lint && 'floor-lint ' || '', !inputs.download-archive && 'download-archive ' || '', !inputs.phpcs && 'phpcs ' || '', !inputs.guard && 'guard ' || '', !inputs.dev-lint && 'dev-lint ' || '', !inputs.changed-tests && 'changed-tests ' || '', !inputs.integration && 'integration integration-floor ' || '', (!inputs.mutate && !inputs.mutate-ignore) && 'mutation ' || '', !inputs.php-checks && 'composer-validate pint rector phpstan ' || '', !inputs.browser-tests && 'browser-tests ' || '', !inputs.compatibility-highest && 'compatibility-highest ' || '', !inputs.js-mutation && 'js-mutation ' || '', !inputs.spell && 'spell ' || '', !inputs.parallel-safety && 'parallel-safety ' || '') }}
+          SWITCHED_OFF: ${{ format('{0}{1}{2}{3}{4}{5}{6}{7}{8}{9}{10}{11}{12}{13}{14}{15}{16}{17}{18}', !inputs.pest && 'pest ' || '', !inputs.encoding-guard && 'encoding-guard ' || '', !inputs.vitest && 'vitest ' || '', !inputs.vite-build && 'vite-build ' || '', !inputs.mutation-smoke && 'mutation-smoke ' || '', !inputs.floor-lint && 'floor-lint ' || '', !inputs.download-archive && 'download-archive ' || '', !inputs.phpcs && 'phpcs ' || '', !inputs.guard && 'guard ' || '', !inputs.dev-lint && 'dev-lint ' || '', (!inputs.changed-tests || !startsWith(github.event_name, 'pull_request')) && 'changed-tests ' || '', !inputs.integration && 'integration integration-floor ' || '', (!inputs.mutate && !inputs.mutate-ignore) && 'mutation ' || '', !inputs.php-checks && 'composer-validate pint rector phpstan ' || '', !inputs.browser-tests && 'browser-tests ' || '', !inputs.compatibility-highest && 'compatibility-highest ' || '', !inputs.js-mutation && 'js-mutation ' || '', !inputs.spell && 'spell ' || '', !inputs.parallel-safety && 'parallel-safety ' || '') }}
           PHP_CHECKS: ${{ inputs.php-checks }}
         run: |
           results=$(echo "$NEEDS" | jq -r 'to_entries[] | "\(.key) \(.value.result)"')

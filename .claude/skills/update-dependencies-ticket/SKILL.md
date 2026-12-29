@@ -54,20 +54,19 @@ and on the branch (needs `jq`):
 
 ```bash
 git fetch origin
-for p in $( { jq -r '.extra.patches // {} | keys[]' composer.json
-              [ -f patches.json ] && jq -r '.patches // {} | keys[]' patches.json; } ); do
+for p in $(jq -r '.patches | keys[]' patches.lock.json); do
   printf '%s  %s -> %s\n' "$p" \
     "$(git show origin/main:composer.lock | jq -r --arg p "$p" '[.packages[], .["packages-dev"][]] | map(select(.name == $p)) | .[0].version')" \
     "$(jq -r --arg p "$p" '[.packages[], .["packages-dev"][]] | map(select(.name == $p)) | .[0].version' composer.lock)"
 done
 ```
 
-`extra.patches` in `composer.json` is the application form and `patches.json` the package form
-(see the lifecycle skill). **Every patched package goes through the steps below**, whether its two
+`patches.lock.json` names every patched package, whether `composer.json`, `patches.json` or a required
+`patches-*` package registers the patch; the first two alone miss the third. **Every patched package goes through the steps below**, whether its two
 versions differ or not; a line whose versions differ says which patches are most at risk, and
-those are checked first. **No line printed means the repository registers no patch**, not that
-nothing moved; check that the registration is where the loop looks before trusting an empty
-result. Only in a repository with no composer patches does this skill not apply.
+those are checked first. **No line printed means the lock holds no patch**, not that nothing
+moved; a repository that requires `cweagans/composer-patches` and has no `patches.lock.json` makes
+`jq` fail, which is not an empty result. Only in a repository with no composer patches does this skill not apply.
 
 ## Step 1: check the branch out in a slot
 
@@ -188,7 +187,7 @@ bump is the moment that behavior can change underneath the repository.
 
 ## The Dependabot configuration
 
-`templates/dependabot.yml` is the version-update configuration this skill assumes: `composer` and `github-actions` on a weekly schedule against `main`, with minor and patch updates grouped per ecosystem so a week produces a few pull requests, and a major update left in a pull request of its own. The `github-actions` entry lists both `/` and `/.github/actions/setup`, so the composite action the `code-quality` skill's `templates/ci.yml` uses is kept current as well. Copy it once to `.github/dependabot.yml`, and drop the `npm` entry in a repository with no `package.json`. A repository that holds a package at a deliberate version adds an `ignore` list to the entry that reads it, following the commented example in the template, and records the decision beside each entry; `UAMS-Web/aether-wordpress-migration-api` does this for `wp-phpunit/wp-phpunit` (only a major held) and for the ACF fallback (held whole), and lists each pin in both of its composer entries. An ignored dependency also leaves its group. The `github-actions` entry carries one ignore already, `UAMS-Web/uams-ci-workflows/.github/workflows/pr-body-checks.yml`: the sync owns the pin in the `pr-body-checks.yml` caller, the `Synced files` check refuses a copy that differs from the template, so a Dependabot bump to that pin cannot merge (UAMS-Web/uams-claude-skills#953). The name is path-shaped, and the `ci.yml` caller pin is the repository's own and stays under Dependabot. A repository that copied the template before the ignore existed adds the entry by hand, and `check-templates.mjs` fails the shared template when the entry is missing. The sync never writes `.github/`, so an existing file is never overwritten.
+`templates/dependabot.yml` is the version-update configuration this skill assumes: `composer` and `github-actions` on a weekly schedule against `main`, with minor and patch updates grouped per ecosystem so a week produces a few pull requests, and a major update left in a pull request of its own. The `github-actions` entry lists both `/` and `/.github/actions/setup`, so the composite action the `code-quality` skill's `templates/ci.yml` uses is kept current as well. Copy it once to `.github/dependabot.yml`, and drop the `npm` entry in a repository with no `package.json`. A repository that holds a package at a deliberate version adds an `ignore` list to the entry that reads it, following the commented example in the template, and records the decision beside each entry; `UAMS-Web/aether-wordpress-migration-api` does this for `wp-phpunit/wp-phpunit` (only a major held) and for the ACF fallback (held whole), and lists each pin in both of its composer entries. An ignored dependency also leaves its group. The `github-actions` entry carries one ignore already, `UAMS-Web/uams-ci-workflows/.github/workflows/pr-body-checks.yml`: the sync owns the pin in the `pr-body-checks.yml` caller, the `Synced files` check refuses a copy that differs from the template, so a Dependabot bump to that pin cannot merge (UAMS-Web/uams-claude-skills#953). The name is path-shaped, and the `ci.yml` caller pin is the repository's own and stays under Dependabot. A repository that copied the template before the ignore existed adds the entry by hand, and `check-templates.mjs` fails the shared template when the entry is missing. The sync never writes `.github/dependabot.yml`, so an existing file is never overwritten.
 
 ## The DRY line
 

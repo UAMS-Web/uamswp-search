@@ -6,7 +6,7 @@
 <!-- cspell:ignore fieldtypes -->
 # Rule — run the fast local checks before every push
 
-**Before every push to a pull-request branch, run the checks below that the repository carries, and push only when all of them pass.** They take seconds, none of them needs Pest, and each one reports exactly what a remote job would report minutes later. This is the author-side counterpart of [`pre-merge-check`](pre-merge-check.md): that rule re-verifies at the merge, and this one keeps a branch from reaching the remote with a failure its author could have seen first.
+**Before every push to a pull-request branch, run the checks below that the repository carries, and push only when all of them pass.** Most take seconds, none of them runs the test suite as such, and each one reports exactly what a remote job would report minutes later. This is the author-side counterpart of [`pre-merge-check`](pre-merge-check.md): that rule re-verifies at the merge, and this one keeps a branch from reaching the remote with a failure its author could have seen first.
 
 ## Why this is a standing order
 
@@ -20,7 +20,7 @@ On 2026-11-19 the failed checks on eight open `UAMS-Web/uams-statamic` pull requ
 
 ## The checks
 
-Run each one the repository carries, with the repository's own command (its `composer` or `npm` script, or `vendor/bin/<tool>` where it has none). A check the repository does not carry is skipped, and so is `check-mutate-ignore-breadth` on a branch that touches no marker; those are the only reasons a check is skipped.
+Run each one the repository carries, with the repository's own command (its `composer` or `npm` script, or `vendor/bin/<tool>` where it has none). A check the repository does not carry is skipped, and so is `check-mutate-ignore-breadth` on a branch that touches no marker, or on a tree that has not changed since a baseline write (both below); those are the only reasons a check is skipped.
 
 | Check | Run it | What it catches before the remote does |
 | --- | --- | --- |

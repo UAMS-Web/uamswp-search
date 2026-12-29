@@ -32,7 +32,7 @@
 // default branch, and the warning says so.
 //
 // INPUT. The raw response of the GraphQL query the workflow template runs, passed as a file
-// (`--graphql-file`) or on stdin (`--graphql-stdin`), and the body (`--body-file`). The response
+// (`--graphql-file`), and the body (`--body-file`). The response
 // is checked for shape before it is trusted: an `errors` member, a missing
 // `closingIssuesReferences`, or a `totalCount` larger than the nodes returned is exit 2, never a
 // pass, because each is what a failed or truncated fetch looks like and an empty list would

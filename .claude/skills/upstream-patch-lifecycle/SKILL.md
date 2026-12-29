@@ -102,7 +102,7 @@ and 2 when it could not answer (a control failed, or a file is not JSON). The sh
 as the `patches-registered` job whenever `composer.lock` locks a `uams-web/patches-*` package, with
 no `local-ci.json` entry; `"registeredPatches": false` in `local-ci.json` turns that off
 (UAMS-Web/uams-claude-skills#768, UAMS-Web/uams-claude-skills#770). In Actions, the
-shared reusable chain runs it, as a step of its `synced-files` job, for a caller whose pin carries that
+shared reusable chain runs it, as the *Registered patches* step, for a caller whose pin carries that
 step (UAMS-Web/uams-claude-skills#1064). The `synced-checks.yml` workflow that once ran it separately
 (UAMS-Web/uams-claude-skills#1060) is retired, and the sync deletes an unedited copy from each target
 (UAMS-Web/uams-claude-skills#1253). A repository with neither the local runner nor the chain runs it only
@@ -330,10 +330,17 @@ directory). It does what steps 4 and 5 above do, in this order:
    carries under that description) is a **conflict**, and the script writes nothing, runs no
    command and exits 1, naming it. A `patches.json` that lists a target's patches as an array is
    refused (exit 2).
-2. **Moves the package to the release**: `composer update <package> --with-dependencies
-   --no-plugins --no-scripts --with <package>:<version>`. `--no-scripts` is required: the
+2. **Moves the package to the release, and nothing else**: `composer update <package>
+   --no-plugins --no-scripts --no-interaction --with <package>:<version>`, then lists every
+   package whose version changed in `composer.lock`. `--no-scripts` is required: the
    install hook `ensure-patches-applied.php` (*The traps already paid for*) would otherwise fail
-   the update against the old `patches.lock.json`.
+   the update against the old `patches.lock.json`. **When the release pins another version of the
+   patched package than `composer.lock` has**, the script writes nothing, runs no command and exits
+   1, naming the package and both versions; add `--with-pinned` to move exactly the pinned packages,
+   to exactly the pinned versions, in the same update. It also exits 1, before the relock, when a
+   package outside the request changed version; a package the update added or removed is listed and
+   does not fail it, because a package that moves may bring a requirement or drop one
+   (UAMS-Web/uams-claude-skills#1393).
 3. **`composer patches-relock`, then `composer patches-repatch`.**
 4. **Runs `check-registered-patches.mjs`** and fails when it does.
 
@@ -349,7 +356,8 @@ Measured on Windows 11 (Composer 2.11.2, PHP 8.4) against `aether-redirects` at 
 `patches-pest-plugin-mutate` `v1.4.0` to `v1.5.1`: the plan named the one added patch; the run
 exited 0 with the check clean at 18 declared patches; the changed `patches.lock.json` installed
 cold, and the previous one failed the same cold install. Without `--no-scripts` the same run
-failed at the install hook. macOS and Linux are not yet measured.
+failed at the install hook. That run used `--with-dependencies`, which the script passed until
+UAMS-Web/uams-claude-skills#1393. macOS and Linux are not yet measured.
 
 **Steps 2, 3 and 5 were run in this order on one real package consumer** (through a `vcs` entry, the form this skill used before `UAMS-Web/uams-claude-skills#1259`, so the table's step 2 and its `from vcs repo` line describe that form, not the current one), 2026-11-11 on macOS 27.3,
 PHP 8.4.27, Composer 2.11.1, `cweagans/composer-patches` 2.0.0, against
@@ -397,10 +405,12 @@ a patch, a machine with the old patch cached applies the old text and one withou
 hash mismatch; after a release that retires a patch, the lock still names it against the moved
 upstream package. So each adoption repeats the bootstrap: in a package, edit `patches.json` to
 match the release first; then
-`composer update uams-web/patches-<package> --with-dependencies --no-plugins`,
+`composer update uams-web/patches-<package> --no-plugins --no-scripts` (name the patched package
+after it when the release moves its pin),
 `composer patches-relock`, `composer patches-repatch`, and a `composer install` from a deleted
 `vendor/` to show it applies cold. **A Dependabot pull request for the package needs those steps
-on its branch before it merges.** The end-to-end behavior is not yet measured.
+on its branch before it merges.** The steps by hand are not yet measured end to end; the
+script that runs them is, above.
 
 #### Retirement
 
