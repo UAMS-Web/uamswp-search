@@ -71,7 +71,7 @@ For each comment or docblock changed, check each statement against the code it d
 
 Run `vendor/bin/pest --mutate --class="<Namespace>\\…\\<ChangedClass>"` diff-scoped; a **survivor is a false-green test**. **`0 Mutations for 0 Files created` is a setup failure.** **A closing measurement runs without `--covered-only`**: the flag mutates only lines the tests already execute, so a class whose tests miss most of it still reads 100% (100% on 89 mutants with the flag, 37 of 108 killed without it, `UAMS-Web/uams-statamic#1030`).
 
-**The criterion is *no unexplained survivors*, never a score or a `min_score` gate.** Each survivor is **killed**, **deleted** (dead code), or **annotated with why it cannot be killed**.
+**The criterion is *no unexplained survivors*, never a score or a `min_score` gate.** The shared chain's `--min=100` is that criterion, not a score to reach: it fails a run on any survivor that is not annotated. Each survivor is **killed**, **deleted** (dead code), or **annotated with why it cannot be killed**.
 
 **Annotate with `// @pest-mutate-ignore: <Mutator>`**, never config `ignore()`/`except()`: standalone **above** the node, reason on its own line before it, **nothing after the mutator names** (prose suppresses nothing), never **bare** (suppresses the whole subtree), no **trailing whitespace**. Run [`check-mutate-ignore.php`](../skills/pest-testing/scripts/check-mutate-ignore.php) as a CI job (the `code-quality` template has one); clean means no annotation is inert, never that every one is effective.
 

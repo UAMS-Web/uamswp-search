@@ -114,9 +114,17 @@ final class Config
      */
     public static function weight(mixed $value): float
     {
-        // The casts only repeat what the numeric check and the return type already do for a number or numeric text.
+        // Anything but a number or numeric text weighs nothing
+        if (! \is_scalar($value) || ! is_numeric($value)) {
+            return 0;
+        }
+
+        // `is_finite()` and the return type read numeric text as the same number, so the cast changes no result.
+        // owner: @joshdaugherty, review: 2027-01-24
         // @pest-mutate-ignore:RemoveDoubleCast
-        return \is_scalar($value) && is_numeric($value) && is_finite((float) $value) ? max(0, min(100, (float) $value)) : 0;
+        $weight = (float) $value;
+
+        return is_finite($weight) ? max(0, min(100, $weight)) : 0;
     }
 
     /**

@@ -187,9 +187,12 @@ final class NameChoices
 
         // Try each leading part of the name as the field that holds the rest, shortest first
         $position = 0;
-        // Each of these makes the search start from the same underscore again, so the loop never ends and the run times out.
-        // @pest-mutate-ignore:DecrementInteger,NotIdenticalToIdentical,FalseToTrue
-        while (($position = strpos($name, '_', $position + 1)) !== false) {
+        while (
+            // A step of 0 finds the same underscore again, so the loop never ends and the run times out.
+            // owner: @joshdaugherty, review: 2027-01-24
+            // @pest-mutate-ignore:DecrementInteger
+            \is_int($position = strpos($name, '_', $position + 1))
+        ) {
             $parent = $field(substr($name, 0, $position));
             if (\is_array($parent)) {
                 $label = self::child_label(substr($name, $position + 1), $parent);
@@ -250,12 +253,12 @@ final class NameChoices
     {
         $clean = [];
         foreach (\is_array($labels) ? $labels : [] as $name => $label) {
-            // A numeric key is an integer already, and trim() reads an integer as text, so the cast changes nothing.
+            // `trim()` reads an integer key as text, and as an array key its text becomes the integer again, so the cast changes nothing.
+            // owner: @joshdaugherty, review: 2027-01-24
             // @pest-mutate-ignore:RemoveStringCast
-            if (\is_string($label) && trim($label) !== '' && trim((string) $name) !== '') {
-                // An array key that is a numeric string is an integer already, so the cast changes nothing.
-                // @pest-mutate-ignore:RemoveStringCast
-                $clean[(string) $name] = trim($label);
+            $name = (string) $name;
+            if (\is_string($label) && trim($label) !== '' && trim($name) !== '') {
+                $clean[$name] = trim($label);
             }
         }
 

@@ -12,8 +12,8 @@
 //     #2241  file the bug upstream    retitled
 //
 // WHAT TO POINT IT AT. Where merges are squash-only, the pull-request BODY becomes the commit
-// message, so the body is the primary input. The check-closing-keyword-across-lines.yml
-// workflow template reads it through the API, not from the event payload, so an edit that
+// message, so the body is the primary input. The shared pr-body-checks.yml
+// workflow reads it through the API, not from the event payload, so an edit that
 // lands between the event and the run is still the text that is checked. `--range` and
 // `--commit` read commit messages for the author who wrote the table into a commit.
 //

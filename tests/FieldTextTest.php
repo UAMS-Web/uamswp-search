@@ -27,7 +27,7 @@ namespace UAMS_Search\Tests {
     /**
      * Pins for how a stored ACF value becomes searchable text, by field type (#159).
      *
-     * Accepted equivalents, annotated in `FieldText.php` with their reasons: the constants (a constant's line is never recorded as run, so the values are pinned here by the types and depths below), the strict type comparisons (a type is a non-numeric word), the branch for a site without ACF (a test cannot undefine `acf_get_field()`), `false` or `true` where a key is not a field key (anything that is not an array sends the lookup on to the name), and the casts of numbers to text that the function return types or `trim()` repeat.
+     * Accepted equivalents, annotated in `FieldText.php` with their reasons: the depth constant (a constant's line is never recorded as run, so the value is pinned here by the depths below), the strict type comparisons (a type is a non-numeric word), the branch for a site without ACF (a test cannot undefine `acf_get_field()`), `false` or `true` where a key is not a field key (anything that is not an array sends the lookup on to the name), and the casts of numbers to text that the function return types or `trim()` repeat.
      */
     final class FieldTextTest extends TestCase
     {

@@ -6,7 +6,7 @@
 //
 // The harness tells authors to add the footer, so it arrives on pull request after pull
 // request and gets removed by hand at the gate. A tree sweep cannot see it: a body is not
-// on the filesystem. The check-attribution-footer.yml workflow template reads the body
+// on the filesystem. The shared pr-body-checks.yml workflow reads the body
 // from the API into a file and runs this script on it.
 //
 // The footer arrives in three forms: a marker line carrying an emoji, a bare harness session

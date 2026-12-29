@@ -90,6 +90,7 @@ namespace UAMS_Search\Tests {
             self::assertSame(1, CardFields::id('1'));
             self::assertSame(7, CardFields::id(7));
             self::assertSame(7, CardFields::id('7'));
+            self::assertSame(PHP_INT_MAX, CardFields::id('99999999999999999999'));
             self::assertSame(0, CardFields::id(0));
             self::assertSame(0, CardFields::id(-3));
             self::assertSame(0, CardFields::id('0'));

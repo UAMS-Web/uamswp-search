@@ -93,8 +93,13 @@ final class DB
     {
         $wpdb = Database::get();
         // Check the required PHP extensions. A test cannot unload one, so every test sees all three loaded and no combination of the three checks can be told apart.
+        // owner: @joshdaugherty, review: 2027-01-24
         // @pest-mutate-ignore:BooleanOrToBooleanAnd
-        if (! \extension_loaded('mbstring') || ! \extension_loaded('zlib') || ! \extension_loaded('iconv')) {
+        $missing = ! \extension_loaded('mbstring') || ! \extension_loaded('zlib');
+        // The same holds for the third extension.
+        // owner: @joshdaugherty, review: 2027-01-24
+        // @pest-mutate-ignore:BooleanOrToBooleanAnd
+        if ($missing || ! \extension_loaded('iconv')) {
             throw new RuntimeException('UAMS Search requires the mbstring, zlib and iconv PHP extensions.');
         }
 

@@ -20,10 +20,30 @@ declare(strict_types=1);
  * that cache needs a Pest container binding only a real run provides. Everything that
  * decides suppression stays the installed plugin's: `PhpParserFactory`,
  * `NodeTraverserFactory`, `NodeVisitor` and the mutator classes. The per-line ignore map is
- * built the way the generator builds it: split on `PHP_EOL`, and with the generator's
- * `$mutatorsToIgnore` carried from one marker line to the next, so a bare marker below a
- * named one is read as the named one, as the plugin reads it. A run therefore reports what
- * the plugin on this runtime would do.
+ * built the way the installed generator builds it, except for where a line ends.
+ *
+ * WHICH GENERATOR IS INSTALLED. `uams-web/patches-pest-plugin-mutate` changes how the generator
+ * reads a marker line, so the script reads the installed `MutationGenerator.php` and follows it
+ * (UAMS-Web/uams-claude-skills#1390):
+ *
+ *   - Unpatched (v3.0.0 to v5.0.2): `$mutatorsToIgnore` is carried from one marker line to the
+ *     next, so a bare marker below a named one is read as the named one. A name followed by the
+ *     comment's closing delimiter, and an empty list after the colon, match no mutator.
+ *   - Patch package v1.0.0 to v1.6.2: the names are reset on every marker line, so a bare marker
+ *     means every mutator.
+ *   - Patch package v1.6.3 and later: also, a name is trimmed of the comment's closing
+ *     delimiter, and an empty list means every mutator.
+ *
+ * A loop in any other form exits 2, because a guess would give wrong counts without a warning.
+ *
+ * WHERE A LINE ENDS. The generator splits on `PHP_EOL`, which is `\r\n` on Windows, so there
+ * it reads a file with LF endings as one line. A marker after code on its line then misses that
+ * code and, through the comment it opens, reaches the next statement if there is one. This
+ * script splits on `\r\n`, `\n` and `\r` on every platform, as PHP numbers lines and as
+ * `uams-web/patches-pest-plugin-mutate` v1.6.3 makes the generator do, so a run on Windows
+ * numbers lines as a run on Linux does and one baseline holds on both
+ * (UAMS-Web/uams-claude-skills#1389). An unpatched plugin on Windows still misapplies such a
+ * marker in an LF file; `check-mutate-ignore.php` reports that.
  *
  * WHY THE MARKER IS MADE INERT RATHER THAN THE LINE DELETED. Deleting a line renumbers
  * every line after it, which moves the other annotations' entries in the plugin's line
@@ -55,13 +75,13 @@ declare(strict_types=1);
  *      inherits a name with nothing to remove) is finding 2 instead, since it suppresses
  *      nothing. Both are counted in the annotation total like any other annotation.
  *
- * CONTROLS. Before reading a project file the script measures seven planted sources with the
+ * CONTROLS. Before reading a project file the script measures nine planted sources with the
  * installed plugin's `GreaterToGreaterOrEqual` and `PlusToMinus`: standalone annotations
  * that must remove one, two and no mutants (comment attachment), a trailing annotation that
- * must remove two (the line map), a bare trailing marker that must remove none because it
- * inherits the name above it (the generator's carried `$mutatorsToIgnore`), a mention
- * that must remove one, and a standalone bare marker that must be flagged with a total of
- * two, one mutant of each of the two mutators. If any reading differs, or either mutator does not resolve, it exits
+ * must remove two (the line map), a mention that must remove one, a standalone bare marker
+ * that must be flagged with a total of two, one mutant of each of the two mutators, and three
+ * trailing markers whose answer depends on the installed generator: a bare one below a named
+ * one, a name closed by a block comment's delimiter, and an empty list. If any reading differs, or either mutator does not resolve, it exits
  * 2 without reading the project, because a counter that cannot tell those apart reports
  * nothing about the files.
  *
@@ -104,6 +124,7 @@ declare(strict_types=1);
 
 use Pest\Mutate\Contracts\Mutator;
 use Pest\Mutate\Factories\NodeTraverserFactory;
+use Pest\Mutate\Support\MutationGenerator;
 use Pest\Mutate\Support\NodeVisitor;
 use Pest\Mutate\Support\PhpParserFactory;
 use PhpParser\Error;
@@ -242,23 +263,126 @@ function breadthMutators(string $root): array
 }
 
 /**
- * Build the plugin's per-line ignore map exactly as `MutationGenerator::generate()` does,
- * including its `$mutatorsToIgnore`, which is never reset between marker lines.
+ * Reduce PHP code to its tokens without whitespace and comments, so two spellings of the same
+ * code compare equal whatever their formatting.
+ *
+ * @param  string  $code  The code, with its opening tag.
+ * @return string The code's remaining text, without the opening tag.
+ */
+function breadthSquash(string $code): string
+{
+    $text = '';
+
+    foreach (token_get_all($code) as $token) {
+        if (! is_array($token)) {
+            $text .= $token;
+        } elseif (! in_array($token[0], [T_OPEN_TAG, T_WHITESPACE, T_COMMENT, T_DOC_COMMENT], true)) {
+            $text .= $token[1];
+        }
+    }
+
+    return $text;
+}
+
+/**
+ * Read from the installed `MutationGenerator` how it reads a marker line (see WHICH GENERATOR
+ * IS INSTALLED above). Exits 2 when the class cannot be read or its loop has no known form.
+ *
+ * @return array{resets: bool, trims: bool} Whether the names are reset on every marker line, and
+ *                                          whether a comment's delimiters are trimmed from them.
+ */
+function breadthGeneratorReading(): array
+{
+    static $reading = null;
+
+    if ($reading !== null) {
+        return $reading;
+    }
+
+    // The class the autoloader gives, as for `NodeVisitor`, not a path guessed under vendor
+    $file = class_exists(MutationGenerator::class) ? (new ReflectionClass(MutationGenerator::class))->getFileName() : false;
+    $source = $file === false ? false : file_get_contents($file);
+
+    if ($source === false) {
+        breadthFail('cannot read MutationGenerator from the installed plugin');
+    }
+
+    $source = breadthSquash($source);
+    $opening = "<?php if (str_contains(\$line, '@pest-mutate-ignore')) {";
+    $reset = '$mutatorsToIgnore = null;';
+    $test = "if (Str::after(\$line, '@pest-mutate-ignore:') !== \$line) {";
+    $closing = "} \$mutatorsToIgnoreByLine[\$lineNumber + 1] = \$mutatorsToIgnore ?? ['all']; }";
+
+    // Each known way to read the names, and whether it trims a comment's delimiters
+    $namings = [
+        // v5
+        [<<<'CODE'
+            $mutatorsToIgnore = explode(',', Str::after($line, '@pest-mutate-ignore:'));
+            $mutatorsToIgnore = array_map(trim(...), $mutatorsToIgnore);
+            CODE, false],
+        // v3 and v4
+        [<<<'CODE'
+            $mutatorsToIgnore = explode(',', Str::after($line, '@pest-mutate-ignore:'));
+            $mutatorsToIgnore = array_map(fn (string $mutator): string => trim($mutator), $mutatorsToIgnore);
+            CODE, false],
+        // The patch package from v1.6.3
+        [<<<'CODE'
+            $mutatorsToIgnore = array_values(array_filter(
+                array_map(static fn (string $name): string => trim($name, " \t\n\r*/:"), explode(',', Str::after($line, '@pest-mutate-ignore:'))),
+                static fn (string $name): bool => $name !== '',
+            ));
+            if ($mutatorsToIgnore === []) {
+                $mutatorsToIgnore = null;
+            }
+            CODE, true],
+    ];
+
+    foreach ($namings as [$naming, $trims]) {
+        foreach ([false, true] as $resets) {
+            $loop = breadthSquash($opening.($resets ? $reset : '').$test.$naming.$closing);
+
+            if (str_contains($source, $loop)) {
+                return $reading = ['resets' => $resets, 'trims' => $trims];
+            }
+        }
+    }
+
+    breadthFail("the installed MutationGenerator reads marker lines in a form this script does not know: {$file}");
+}
+
+/**
+ * Build the plugin's per-line ignore map as the installed `MutationGenerator::generate()` does.
+ * The lines are PHP's own on every platform, not the generator's `PHP_EOL` split (see WHERE A
+ * LINE ENDS above).
  *
  * @param  string  $contents  The file's source.
  * @return array<int, array<int, string>> Line number to the mutator names ignored there.
  */
 function breadthIgnoreMap(string $contents): array
 {
+    $reading = breadthGeneratorReading();
+    $mutatorsToIgnore = null;
     $map = [];
 
-    foreach (explode(PHP_EOL, $contents) as $lineNumber => $line) {
+    foreach (breadthSplit($contents)['lines'] as $lineNumber => $line) {
         if (! str_contains($line, BREADTH_MARKER)) {
             continue;
         }
 
+        if ($reading['resets']) {
+            $mutatorsToIgnore = null;
+        }
+
         if (breadthAfter($line, BREADTH_MARKER.':') !== $line) {
-            $mutatorsToIgnore = array_map('trim', explode(',', breadthAfter($line, BREADTH_MARKER.':')));
+            $names = explode(',', breadthAfter($line, BREADTH_MARKER.':'));
+
+            if ($reading['trims']) {
+                $names = array_map(static fn (string $name): string => trim($name, " \t\n\r*/:"), $names);
+                $names = array_values(array_filter($names, static fn (string $name): bool => $name !== ''));
+                $mutatorsToIgnore = $names === [] ? null : $names;
+            } else {
+                $mutatorsToIgnore = array_map('trim', $names);
+            }
         }
 
         $map[$lineNumber + 1] = $mutatorsToIgnore ?? ['all'];
@@ -586,25 +710,30 @@ function breadthControlsFail(Parser $parser, array $mutators): ?string
 
     $subset = [$name => $mutators[$name], BREADTH_CONTROL_OTHER => $mutators[BREADTH_CONTROL_OTHER]];
     $marker = '// '.BREADTH_MARKER.": {$name}";
+    $reading = breadthGeneratorReading();
+    $bare = 'a BARE marker suppresses every mutator on the annotated node and its whole subtree';
 
     // Each case: the source's lines, the annotations it holds, the finding expected, and
     // where given, the detail that finding must carry.
-    // The lines are joined with PHP_EOL so the plugin's line map is live on any runtime:
-    // the trailing, inherited and mention cases are decided by that map alone.
+    // The lines are joined with LF, not PHP_EOL, so a line map that splits on PHP_EOL fails here
+    // on Windows: the trailing and mention cases are decided by that map alone. The last three
+    // expect what the installed generator does.
     $cases = [
         'one mutant through comment attachment' => [['<?php', 'if ($a > $b) {', "    {$marker}", '    $c = $a > $b;', '}'], 1, null],
         'two mutants through comment attachment' => [['<?php', $marker, '$c = $a > $b && $d > $e;'], 1, 'removes MORE than one mutant of a named mutator'],
         'no mutant through comment attachment' => [['<?php', $marker, '$c = $a + $b;'], 1, 'removes NO mutant'],
         'two mutants through the line map' => [['<?php', "\$c = \$a > \$b && \$d > \$e; {$marker}"], 1, 'removes MORE than one mutant of a named mutator'],
-        'no mutant through an inherited name' => [['<?php', $marker, '$x = $a > $b;', '$z = $a + $b; // '.BREADTH_MARKER], 2, 'removes NO mutant'],
         'one mutant through a mention' => [['<?php', '$c = $a > $b; // see '.BREADTH_MARKER], 0, 'a MENTION of the marker outside an annotation removes mutants'],
-        'every mutant through a bare marker' => [['<?php', '// '.BREADTH_MARKER, '$c = $a > $b + $d;'], 1, 'a BARE marker suppresses every mutator on the annotated node and its whole subtree', 'bare marker, removes 2 across all mutators'],
+        'every mutant through a bare marker' => [['<?php', '// '.BREADTH_MARKER, '$c = $a > $b + $d;'], 1, $bare, 'bare marker, removes 2 across all mutators'],
+        'a bare trailing marker below a named one' => [['<?php', $marker, '$x = $a > $b;', '$z = $a + $b; // '.BREADTH_MARKER], 2, $reading['resets'] ? $bare : 'removes NO mutant', 'bare marker, removes '.($reading['resets'] ? 1 : 0).' across all mutators'],
+        'a trailing name closed by a delimiter' => [['<?php', '$c = $a > $b; /* '.BREADTH_MARKER.": {$name} */"], 1, $reading['trims'] ? null : 'removes NO mutant'],
+        'a trailing marker with an empty list' => [['<?php', '$c = $a > $b + $d; // '.BREADTH_MARKER.':'], 1, $reading['trims'] ? $bare : 'removes NO mutant', 'bare marker, removes '.($reading['trims'] ? 2 : 0).' across all mutators'],
     ];
 
     foreach ($cases as $label => $case) {
         [$lines, $annotations, $expected] = $case;
         $expectedDetail = $case[3] ?? null;
-        $result = breadthMeasure($parser, implode(PHP_EOL, $lines).PHP_EOL, 'control', $subset);
+        $result = breadthMeasure($parser, implode("\n", $lines)."\n", 'control', $subset);
         $found = $result['findings'][0]['why'] ?? null;
         $foundDetail = $result['findings'][0]['detail'] ?? null;
 

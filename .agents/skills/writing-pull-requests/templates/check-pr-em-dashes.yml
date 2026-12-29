@@ -1,8 +1,7 @@
 name: Check pull request em dashes
 
 # Fails when a pull request's title, body or any commit message carries an em dash (U+2014), which
-# the no-em-dashes rule bans in titles, bodies and commit messages. The `no-em-dashes` job of the
-# shared CI chain sweeps files; a body and a commit message are not files, and the squash merge
+# the no-em-dashes rule bans in titles, bodies and commit messages. The shared CI chain sweeps files; a body and a commit message are not files, and the squash merge
 # writes both into the default branch's history, which is never rewritten
 # (UAMS-Web/uams-claude-skills#1319).
 #

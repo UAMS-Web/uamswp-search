@@ -100,7 +100,7 @@ concise Title-Case theme (no trailing period). Examples from the three migration
 1. **Milestone lead**: one sentence naming the release's theme.
 2. **Breaking-change callout** (only when the release breaks something): its **own paragraph**
    immediately after the lead, never appended to the lede sentence:
-   `**Breaking change:** <impact and required action>.` Bolded words, no marker glyph, per
+   `**Breaking change**: <impact and required action>.` Bolded words, no marker glyph, per
    [`no-emoji-in-durable-records`](../rule-no-emoji-in-durable-records/SKILL.md): the callout's
    former prefix is the failure that rule is argued from. State what the reader must *do* on
    upgrade, not the semver mechanics; what that is depends on the repository. The itemized detail with PR links goes in the

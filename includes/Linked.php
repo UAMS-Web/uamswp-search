@@ -24,7 +24,6 @@ final class Linked
      * @var list<string>
      */
     // The array items hold no statement a coverage driver records, so the mutants read as uncovered; `LinkedTest` pins every type.
-    // @pest-mutate-ignore:RemoveArrayItem
     public const POST_TYPES = ['relationship', 'post_object'];
 
     /**
@@ -33,7 +32,6 @@ final class Linked
      * @var list<string>
      */
     // The array items hold no statement a coverage driver records, so the mutants read as uncovered; `LinkedTest` pins every type.
-    // @pest-mutate-ignore:RemoveArrayItem
     public const TERM_TYPES = ['taxonomy', 'acfe_taxonomy_terms'];
 
     /**

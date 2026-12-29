@@ -28,7 +28,7 @@ A deny-list (`/docs export-ignore`, `/.claude export-ignore`) covers the folders
 
 ## The check runs on every change
 
-The keep-list is checked, not trusted. The `download-archive-check` skill's script runs `git archive` on `HEAD` with `--worktree-attributes`, lists what the archive holds, and exits non-zero naming each path that is not the plugin: a synced path, `docs/`, `tests/`, `scripts/`, a lock file, tool configuration. It prints the number of files in the archive first, so an archive that came out empty is not read as a clean one. Run it from the local CI runner where the repository has one, and from an Actions workflow in a public repository (the skill shows both). A runtime folder added later needs its `-export-ignore` line in the same change, and the check is what notices when it does not.
+The keep-list is checked, not trusted. The `download-archive-check` skill's script runs `git archive` on `HEAD` with `--worktree-attributes`, lists what the archive holds, and exits non-zero naming each path that is not the plugin: a synced path, `docs/`, `tests/`, `scripts/`, a lock file, tool configuration. It prints the number of files in the archive first, so an archive that came out empty is not read as a clean one. Run it from the local CI runner where the repository has one, and from an Actions workflow in a public repository (the skill shows both). A runtime folder added later needs its `-export-ignore` line in the same change. The check does not notice a missing one, because it looks for extra files: list the archive or install it before a release.
 
 ## What this does not cover
 

@@ -33,7 +33,7 @@ And when several sessions could plausibly find the same thing at the same time, 
 
    | Endpoint | How it truncates | Visible in the response? |
    | --- | --- | --- |
-   | `repos/{o}/{r}/issues` | one page, 30 by default | yes: a short page implies more |
+   | `repos/{o}/{r}/issues` | one page, 30 by default | yes: a full page implies more |
    | `search/issues` | `total_count` is corpus-wide, `.items[]` is one page | **no**: the count is correct, so nothing disagrees |
 
    **So the completeness check is to compare the number of items you actually read against `total_count`**, and pass an explicit `per_page`. The [`writing-issues`](../writing-issues/SKILL.md) duplicate-check function does this and prints a `shown N of M` trailer; use that form rather than writing a new one.

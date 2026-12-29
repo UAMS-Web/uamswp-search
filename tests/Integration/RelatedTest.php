@@ -64,7 +64,7 @@ final class RelatedTest extends IntegrationTestCase
         $this->own = 'qown'.strtolower(wp_generate_password(9, false, false));
         $this->provider = $this->make_page(['post_type' => 'provider', 'post_title' => 'C. Lowry '.$this->token]);
         $this->private = $this->make_page(['post_type' => 'provider', 'post_title' => 'Private secret'.$this->token, 'post_status' => 'private']);
-        foreach (Related::FIELDS as $type => $field) {
+        foreach (Related::provider_fields() as $type => $field) {
             $id = $this->make_page(['post_type' => $type, 'post_title' => 'Orthopedics '.$type, 'post_content' => $this->own]);
             update_post_meta($id, $field, [(string) $this->provider, $this->provider, (string) $this->private]);
             $this->targets[$type] = $id;

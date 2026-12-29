@@ -71,6 +71,11 @@ final class ExcerptTest extends TestCase
         self::assertSame(self::passage(0, 29, [0]).' …', Excerpt::make([self::text(31, [0])], 'zeta'));
     }
 
+    public function test_a_match_in_the_first_word_makes_its_source_the_one_chosen(): void
+    {
+        self::assertSame(self::passage(0, 29, [0]), Excerpt::make([self::text(30, [0]), 'another zeta'], 'zeta'));
+    }
+
     public function test_a_match_in_the_last_word_of_the_first_window_makes_its_source_the_one_chosen(): void
     {
         self::assertSame(self::passage(0, 29, [29]).' …', Excerpt::make([self::text(35, [29]), 'zeta'], 'zeta'));

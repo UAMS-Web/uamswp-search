@@ -21,7 +21,7 @@ declare(strict_types=1);
  *     src/Support/NodeVisitor.php        sha256 26157ab3378cc9d1673019cd9a916dbdafd601a2d987c6fdd68792784dface2f
  *     src/Support/MutationGenerator.php  sha256 591052dcd1deb47d235a2cebfc4ee5371d95dd52479ae619998cbc3c2ad9a1df
  * The model was read from that source and confirmed on a four-mutant probe (the table in
- * the `adversarial-review` rule). A run first prints the installed version and the
+ * the evidence behind the `adversarial-review` rule). A run first prints the installed version and the
  * NodeVisitor hash beside these, and says so when they differ: a different revision is
  * not covered by this model, and a clean exit then proves less. The check does not fail
  * on a difference, because the parser may be unchanged.
@@ -29,12 +29,23 @@ declare(strict_types=1);
  * Flagged, each with file and line:
  *   bare       The marker ends its line. The tail is empty, so the node and its whole
  *              subtree are skipped for every mutator. A blanket suppression raises the
- *              apparent score and leaves no survivor to explain. A marker followed only
- *              by whitespace is the same shape, and on v5.0.2 it suppresses NOTHING (the
- *              tail is a space, which is not empty and names no mutator), so a
- *              formatter that strips trailing whitespace flips its meaning.
- *   inert      A tail that names no known mutator: prose, or a separator with nothing
- *              after it (`:`, `,`, `: ,`). It suppresses nothing.
+ *              apparent score and leaves no survivor to explain. An empty list is the
+ *              same shape: a tail of nothing but whitespace, `*`, `/`, `:` and `,`, as in
+ *              `:`, `: ,` or the `*` and `/` that close the comment. What it does
+ *              depends on the installed plugin. In a comment above code, stock v5.0.2
+ *              reads it as naming no mutator, so it suppresses nothing. With the
+ *              `uams-web/patches-pest-plugin-mutate` patches a tail without a comma
+ *              suppresses every mutator there, and from v1.6.3 any empty list does on the
+ *              marker's own line. It is flagged whatever is installed
+ *              (UAMS-Web/uams-claude-skills#1391), except after prose where the tail holds a
+ *              comma and no code shares the marker's line: no version suppresses anything
+ *              there, and a sentence wrapped at a comma has that shape.
+ *              A marker without a colon on a line that also holds code is `bare` too, where
+ *              the line map is live and whatever words follow it. The map reads names only
+ *              after `@pest-mutate-ignore:` and otherwise stores every mutator for the nodes
+ *              that start on that line; stock v5.0.2 stores the list of an earlier marker in
+ *              the file instead, when there is one (UAMS-Web/uams-claude-skills#1392).
+ *   inert      A tail of prose that names no known mutator. It suppresses nothing.
  *   prose      A comma list in which some element is not a mutator name. The known names
  *              still apply; the rest is dead text. `: Name because x` is the inert form,
  *              while `: Name, because x` happens to work, so the defect is
@@ -67,7 +78,9 @@ declare(strict_types=1);
  * annotated is the `adversarial-review` rule's, and out of scope here.
  *
  * Only comment tokens are inspected (`token_get_all`), so a heredoc or string that
- * contains the marker is not a finding. Every comment that contains the marker is an
+ * contains the marker is not a finding. That is a gap where the line map is live: the map reads
+ * the raw line, so `$x = '@pest-mutate-ignore';` suppresses every mutator on its line and passes
+ * here unflagged. Every comment that contains the marker is an
  * annotation, wherever the marker sits, because the plugin's pattern matches it anywhere
  * in the comment's text (UAMS-Web/uams-claude-skills#848). A marker is "after prose" when its
  * own line within the comment carries text before it other than the comment opener, `*` and
@@ -77,16 +90,20 @@ declare(strict_types=1);
  * bare one is reported as `bare` and one naming a known mutator beside prose as `prose`, and the finding names the
  * marker's own line and says it follows prose. A sentence that only mentions the marker
  * (`// Put @pest-mutate-ignore above the node`) is counted but never flagged, in any position,
- * when the plugin reads its tail as naming no mutator: it suppresses nothing, and its author
+ * when the plugin reads its tail as naming no mutator, unless code shares its line and the line
+ * map is live (see `bare`): it suppresses nothing, and its author
  * meant no annotation, where a standalone marker with such a tail was meant as one and is
  * flagged `inert`. Flagging these would only make every repository reword harmless prose (21
  * such sentences in uams-statamic at 7bc77e5). The same sentence ending at the marker is a
- * blanket suppression and is flagged `bare`, so mention the marker without its `@`
- * (`pest-mutate-ignore`) where a rewrap could leave it at a line end.
+ * blanket suppression and is flagged `bare`, and so is one whose marker is followed only by the
+ * end of the comment, so mention the marker without its `@` (`pest-mutate-ignore`) where a rewrap
+ * could leave it at a line end.
  *
  *   second     The plugin reads only the FIRST marker in a comment, so a later marker in the
- *              same comment is never applied. Reported unless it too is a mere mention
- *              (after prose, naming no mutator), with the later marker's line.
+ *              same comment is not applied through the comment. Reported unless it too is a
+ *              mere mention (after prose, naming no mutator), with the later marker's line. Not
+ *              covered: such a mention on the last line of a comment that code follows on the
+ *              same line, which a live line map does apply.
  *
  *   unowned    Only with --base=<ref>: a marker on a line the diff from <ref> to the working
  *              tree adds or changes (or in a file git does not track yet) whose line directly
@@ -138,6 +155,11 @@ declare(strict_types=1);
 const MEASURED_VERSION = 'v5.0.2';
 const MEASURED_NODE_VISITOR_SHA256 = '26157ab3378cc9d1673019cd9a916dbdafd601a2d987c6fdd68792784dface2f';
 const MARKER = '@pest-mutate-ignore';
+
+/**
+ * What a marker with an empty mutator list does, for its finding.
+ */
+const EMPTY_LIST_EFFECT = 'can suppress every mutator, depending on the installed plugin and on where the marker sits; name the mutators';
 
 /**
  * The owner line a marker added or changed under --base must carry directly above it.
@@ -350,7 +372,12 @@ function classifyAnnotation(string $text, array $known): ?array
     }
 
     if (trim($tail) === '') {
-        return ['kind' => 'bare', 'detail' => 'bare marker with trailing whitespace: suppresses NOTHING on v5.0.2, and everything once the space is stripped'];
+        return ['kind' => 'bare', 'detail' => 'bare marker with trailing whitespace: '.EMPTY_LIST_EFFECT];
+    }
+
+    // The characters the patched plugin trims, and the comma that separates names
+    if (trim($tail, " \t\n\r*/:,") === '') {
+        return ['kind' => 'bare', 'detail' => 'marker with an empty mutator list: '.EMPTY_LIST_EFFECT];
     }
 
     $names = ignoredNames($tail);
@@ -358,9 +385,7 @@ function classifyAnnotation(string $text, array $known): ?array
     $unknown = array_values(array_filter($names, static fn (string $name): bool => ! ($name === '' || isset($known[$name]))));
 
     if ($matched === []) {
-        $shown = $unknown === [] ? 'no name' : 'unmatched: '.implode(' | ', $unknown);
-
-        return ['kind' => 'inert', 'detail' => 'tail names no known mutator, so it suppresses nothing ('.$shown.')'];
+        return ['kind' => 'inert', 'detail' => 'tail names no known mutator, so it suppresses nothing (unmatched: '.implode(' | ', $unknown).')'];
     }
 
     if ($unknown !== []) {
@@ -368,6 +393,33 @@ function classifyAnnotation(string $text, array $known): ?array
     }
 
     return null;
+}
+
+/**
+ * Whether code shares the marker's line, before or after the comment, so that the plugin's
+ * per-line map can apply to it. A line that holds only braces, closers (`)`, `]`, `;`, `,`) or
+ * the opening tag has nothing to mutate on it and does not count, and neither does another
+ * comment on the line, before or after the marker's own.
+ *
+ * @param  int  $start  Offset of the comment in the source
+ * @param  int  $end  Offset just past the comment
+ * @param  int  $marker  Offset of the marker
+ */
+function codeSharesMarkerLine(string $source, int $start, int $end, int $marker): bool
+{
+    $previous = strrpos(substr($source, 0, $marker), "\n");
+    $lineStart = $previous === false ? 0 : $previous + 1;
+    $next = strpos($source, "\n", $marker);
+    $lineEnd = $next === false ? strlen($source) : $next;
+
+    $before = $lineStart < $start ? substr($source, $lineStart, $start - $lineStart) : '';
+    $after = $end < $lineEnd ? substr($source, $end, $lineEnd - $end) : '';
+    // Whole comments, then the end of one opened on an earlier line, or the start of one that runs on.
+    $before = preg_replace(['~/\*.*?\*/~', '~^.*\*/~'], ' ', $before) ?? $before;
+    $after = preg_replace(['~/\*.*?\*/~', '~(?://|\#(?!\[)|/\*).*$~'], ' ', $after) ?? $after;
+    $code = preg_replace('/^\s*<\?php\b/', '', $before.' '.$after) ?? $before.' '.$after;
+
+    return trim($code, " \t\r{})];,") !== '';
 }
 
 /**
@@ -511,7 +563,9 @@ function controlsPass(array $known): bool
         ['// '.MARKER, 'bare'],
         ['// '.MARKER.' ', 'bare'],
         ['// '.MARKER.': '.$name.' because the guard is required', 'inert'],
-        ['// '.MARKER.': ,', 'inert'],
+        ['// '.MARKER.':', 'bare'],
+        ['// '.MARKER.': ,', 'bare'],
+        ['/* '.MARKER.' */', 'bare'],
         ['// '.MARKER.': '.$name.', because the guard is required', 'prose'],
         ['// '.MARKER.': '.$name, null],
         ['// an ordinary comment', null],
@@ -541,7 +595,13 @@ function controlsPass(array $known): bool
         // #848: a marker after prose is read like any other
         ["<?php\n/**\n * Guard kept. ".MARKER."\n */\nfunction f() {}\n", 1],
         ["<?php\n// Guard kept. ".MARKER.': '.$name."\n\$a = 1;\n", 0],
+        // #1391: after prose, an empty list closed by the comment's end
+        ["<?php\n/** Guard kept. ".MARKER." */\nfunction f() {}\n", 1],
         ["<?php\n// Put ".MARKER." above the node.\n\$a = 1;\n", 0],
+        ["<?php\n// Avoid ".MARKER.",\n// which reads badly.\n\$a = 1;\n", 0],
+        // #1392: without a colon, on a line that holds code
+        ["<?php\n\$a = 1; // Put ".MARKER." above the node.\n", 1],
+        ["<?php\n\$a = 1; // ".MARKER.': '.$name."\n", 0],
     ];
 
     foreach ($layouts as [$planted, $expected]) {
@@ -804,10 +864,22 @@ function scanSource(string $source, string $label, array $known, bool $lineMapLi
         }
 
         $found = classifyAnnotation($text, $known);
+        $tail = explode("\n", substr($text, $at + strlen(MARKER)), 2)[0];
+        $codeOnLine = codeSharesMarkerLine($source, $start, $offset, $start + $at);
+
+        // The line map reads names only after the marker's colon. Without one it stores every
+        // mutator for the nodes that start on the line, whatever words follow (#1392).
+        if ($lineMapLive && $codeOnLine && ($found['kind'] ?? null) !== 'bare' && ! str_contains($ownLine, MARKER.':')) {
+            $found = ['kind' => 'bare', 'detail' => 'marker without a colon on a line that holds code: the plugin reads names on that line only after `'.MARKER.':`, so it can suppress every mutator there'];
+        }
 
         // A sentence that mentions the marker and suppresses nothing is counted, not flagged,
-        // wherever it sits.
-        if ($proseLed && ($found['kind'] ?? null) === 'inert') {
+        // wherever it sits. A sentence wrapped at a comma after the marker is one too: the comma
+        // keeps the tail from reading as empty, and only code on the marker's line could be
+        // reached by the per-line map (UAMS-Web/uams-claude-skills#1391).
+        $kind = $found['kind'] ?? null;
+
+        if ($proseLed && ($kind === 'inert' || ($kind === 'bare' && str_contains($tail, ',') && ! $codeOnLine))) {
             continue;
         }
 

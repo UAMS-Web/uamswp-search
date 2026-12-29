@@ -256,8 +256,8 @@ advisory's `summary` and `description` follow the same title and body convention
   `## Acceptance criteria` task-list of observable outcomes **ending in a test item** (a regression
   test that fails on the vuln and passes after the fix). Add `## References` linking the
   absolute-branch file path.
-- **Labels / triage (an issue only):** apply a severity label and route through the **`triage`** skill's state
-  machine so it lands correctly on the project board. Severity lives in the label; the board takes
+- **Labels / triage (an issue only):** apply the `security` label and put the issue on the project
+  board. Severity goes in the body, because no severity label exists; the board takes
   only membership and `Status` (see [`writing-issues`](../writing-issues/SKILL.md)).
   A draft advisory carries its severity in its own `severity` field and takes no labels; it
   does not go on the board, which holds issues and pull requests.

@@ -15,7 +15,9 @@
 //              not say what to move.
 //
 // Fenced blocks are skipped: the log documents its own entry shape inside a fence, and a
-// template is not an entry.
+// template is not an entry. A fence closes on a marker of the same character, at least as
+// long, with nothing after it, so a four-backtick block can show a three-backtick one. A
+// fence still open at the end of the file hides every entry below it, so the run exits 2.
 //
 // A `## ` heading outside a fence that is not dated, wherever it sits, is an entry this
 // check cannot read, so it cannot vouch for the file: the run exits 2 and says how many
@@ -27,7 +29,7 @@
 //     0  ordered and separated
 //     1  an order or separator finding
 //     2  the check could not answer: unreadable file, no entries, entry headings it
-//        cannot read, or a usage error. A log with no entries is a failure, not a pass,
+//        cannot read, a fence that is never closed, or a usage error. A log with no entries is a failure, not a pass,
 //        so a heading format that stops matching cannot turn this into a check that
 //        passes on everything; the same holds for a log where only some entries match.
 //
@@ -44,25 +46,45 @@ import { fileURLToPath } from 'node:url'
 export const DEFAULT_LOG = 'docs/DECISIONS.md'
 
 const HEADING = /^## (\d{4}-\d{2}-\d{2})(.*)$/
-const FENCE = /^\s*(```|~~~)/
+const FENCE = /^\s*(`{3,}|~{3,})(.*)$/
 // The skeleton's own section heading. Exempt by exact text and nothing wider, so a log that
 // predates dated headings does not read as covered.
 const PREAMBLE_HEADING = /^## How to add an entry\s*$/
+
+/**
+ * Which lines are inside a fence or are one of its markers, and the line number of a fence
+ * that is still open at the end (null when every fence is closed).
+ */
+export function readFences(lines) {
+    let open = null
+    const fenced = lines.map((line, index) => {
+        const match = FENCE.exec(line)
+        if (open === null) {
+            // A backtick fence has no backtick after its marker; a line that does is inline code.
+            if (match === null || (match[1][0] === '`' && match[2].includes('`'))) {
+                return false
+            }
+            open = { marker: match[1], line: index + 1 }
+            return true
+        }
+        if (match !== null && match[1][0] === open.marker[0] && match[1].length >= open.marker.length && match[2].trim() === '') {
+            open = null
+        }
+        return true
+    })
+    return { fenced, unclosed: open === null ? null : open.line }
+}
 
 /**
  * Every entry heading outside a fence, with the line above it.
  */
 export function parseEntries(source) {
     const lines = source.split(/\r?\n/)
+    const { fenced } = readFences(lines)
     const entries = []
-    let inFence = false
 
     lines.forEach((line, index) => {
-        if (FENCE.test(line)) {
-            inFence = !inFence
-            return
-        }
-        if (inFence) {
+        if (fenced[index]) {
             return
         }
         const match = HEADING.exec(line)
@@ -87,15 +109,11 @@ export function parseEntries(source) {
  */
 export function findSkippedHeadings(source) {
     const lines = source.split(/\r?\n/)
+    const { fenced } = readFences(lines)
     const skipped = []
-    let inFence = false
 
     lines.forEach((line, index) => {
-        if (FENCE.test(line)) {
-            inFence = !inFence
-            return
-        }
-        if (inFence) {
+        if (fenced[index]) {
             return
         }
         if (line.startsWith('## ') && !HEADING.test(line) && !PREAMBLE_HEADING.test(line)) {
@@ -168,6 +186,13 @@ export function main(argv, cwd, out = console.log, err = console.error) {
         source = readFileSync(path, 'utf8')
     } catch (error) {
         err(`check-decision-log-order: cannot read ${path}: ${error.message}`)
+        return 2
+    }
+
+    const { unclosed } = readFences(source.split(/\r?\n/))
+    if (unclosed !== null) {
+        err(`check-decision-log-order: ${path}: the fence opened on line ${unclosed} is never closed, so every entry below it was not read.`)
+        err('Close it with a line that holds only the same marker.')
         return 2
     }
 

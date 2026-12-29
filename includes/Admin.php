@@ -397,9 +397,13 @@ final class Admin
         }
 
         // Save the PDF limits
-        // `Config::weight()` already limits the value to 100, so a higher cap changes no result.
-        // @pest-mutate-ignore:IncrementInteger
-        $c['pdf_max_mb'] = max(1, min(100, Config::weight($input['pdf_max_mb'] ?? 20)));
+        $c['pdf_max_mb'] = max(1, min(
+            // `Config::weight()` already limits the value to 100, so a higher cap changes no result.
+            // owner: @joshdaugherty, review: 2027-01-24
+            // @pest-mutate-ignore:IncrementInteger
+            100,
+            Config::weight($input['pdf_max_mb'] ?? 20)
+        ));
         $c['pdf_timeout'] = max(1, min(120, Cast::int($input['pdf_timeout'] ?? 30)));
         // Refuse to enable search before the index exists
         if ($c['enabled'] && ! DB::ready()) {
