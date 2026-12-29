@@ -17,8 +17,8 @@
     "class": "Admin",
     "operator": "IncrementInteger",
     "ordinal": 1,
-    "line_text": "$c['pdf_max_mb'] = max(1, min(100, Config::weight($input['pdf_max_mb'] ?? 20)));",
-    "reason": "Save the PDF limits `Config::weight()` already limits the value to 100, so a higher cap changes no result."
+    "line_text": "100,",
+    "reason": "`Config::weight()` already limits the value to 100, so a higher cap changes no result."
   },
   {
     "class": "Admin",
@@ -45,15 +45,29 @@
     "class": "CLI",
     "operator": "IncrementInteger",
     "ordinal": 1,
-    "line_text": "$stats = Queue::process(Cast::int($assoc['limit'] ?? 100), max(1, min(240, Cast::int($assoc['seconds'] ?? 45))));",
-    "reason": "Process the queue within the limits The seconds budget (its default of 45, its 1 to 240 clamp and the casts) changes only how long a run may last, which no test waits for; the casts are read the same by the int parameters. The entry limit and its default of 100 on the same line are killed by the hundred-entry test."
+    "line_text": "$seconds = Cast::int($assoc['seconds'] ?? 45);",
+    "reason": "A default of 44 or 46 seconds differs only in a run that long, which no test waits for."
   },
   {
     "class": "CLI",
     "operator": "DecrementInteger",
     "ordinal": 1,
-    "line_text": "$stats = Queue::process(Cast::int($assoc['limit'] ?? 100), max(1, min(240, Cast::int($assoc['seconds'] ?? 45))));",
-    "reason": "Process the queue within the limits The seconds budget (its default of 45, its 1 to 240 clamp and the casts) changes only how long a run may last, which no test waits for; the casts are read the same by the int parameters. The entry limit and its default of 100 on the same line are killed by the hundred-entry test."
+    "line_text": "$seconds = Cast::int($assoc['seconds'] ?? 45);",
+    "reason": "A default of 44 or 46 seconds differs only in a run that long, which no test waits for."
+  },
+  {
+    "class": "CLI",
+    "operator": "IncrementInteger",
+    "ordinal": 1,
+    "line_text": "$seconds = min(240, $seconds);",
+    "reason": "A cap of 239 or 241 seconds differs only in a run that long, which no test waits for."
+  },
+  {
+    "class": "CLI",
+    "operator": "DecrementInteger",
+    "ordinal": 1,
+    "line_text": "$seconds = min(240, $seconds);",
+    "reason": "A cap of 239 or 241 seconds differs only in a run that long, which no test waits for."
   },
   {
     "class": "CLI",
@@ -61,13 +75,6 @@
     "ordinal": 1,
     "line_text": "if (! \\in_array($site, Config::index_sites(), true) || $id < 1) { // @pest-mutate-ignore:TrueToFalse",
     "reason": "The site is cast to int and the list holds ints, so loose and strict comparison agree."
-  },
-  {
-    "class": "CardFields",
-    "operator": "GreaterToGreaterOrEqual",
-    "ordinal": 1,
-    "line_text": "return (\\is_int($value) || (\\is_string($value) && ctype_digit($value))) && (int) $value > 0 ? (int) $value : 0;",
-    "reason": "A digit string compares to 0 like its integer, and the return type turns it into one; `>= 0` and `> -1` also let a zero through, which returns the same 0."
   },
   {
     "class": "Indexer",
@@ -122,36 +129,29 @@
     "class": "Integration",
     "operator": "DecrementInteger",
     "ordinal": 1,
-    "line_text": "if ((int) get_query_var('paged', 1) <= 1) { // @pest-mutate-ignore:RemoveIntegerCast,DecrementInteger",
-    "reason": "A string page compares as its number, and a default of 0 or 1 is the first page either way."
+    "line_text": "$page = Cast::int(get_query_var('paged', 1));",
+    "reason": "A default of 0 or 1 is the first page either way."
   },
   {
     "class": "Integration",
     "operator": "DecrementInteger",
     "ordinal": 1,
-    "line_text": "'current' => max(1, (int) get_query_var('paged', 1)),",
-    "reason": "`paginate_links()` reads the same query variable, and a page of 0 or none is its first page, so the default, the cast and this key change no result."
-  },
-  {
-    "class": "Integration",
-    "operator": "DecrementInteger",
-    "ordinal": 2,
-    "line_text": "'current' => max(1, (int) get_query_var('paged', 1)),",
-    "reason": "`paginate_links()` reads the same query variable, and a page of 0 or none is its first page, so the default, the cast and this key change no result."
+    "line_text": "1,",
+    "reason": "`paginate_links()` takes a page of 0 as its first page, so a lower floor changes no result."
   },
   {
     "class": "Plugin",
     "operator": "IncrementInteger",
-    "ordinal": 2,
-    "line_text": "Queue::process(15, 15);",
-    "reason": "The 15 second budget against 14 or 16 differs only in runs longer than fourteen seconds, which no test waits for. The entry limit on the same line is killed by the fifteen-entry test."
+    "ordinal": 1,
+    "line_text": "15",
+    "reason": "The 15 second budget against 14 or 16 differs only in runs longer than fourteen seconds, which no test waits for."
   },
   {
     "class": "Plugin",
     "operator": "DecrementInteger",
-    "ordinal": 2,
-    "line_text": "Queue::process(15, 15);",
-    "reason": "The 15 second budget against 14 or 16 differs only in runs longer than fourteen seconds, which no test waits for. The entry limit on the same line is killed by the fifteen-entry test."
+    "ordinal": 1,
+    "line_text": "15",
+    "reason": "The 15 second budget against 14 or 16 differs only in runs longer than fourteen seconds, which no test waits for."
   },
   {
     "class": "Plugin",
@@ -199,50 +199,50 @@
     "class": "Rebuild",
     "operator": "DecrementInteger",
     "ordinal": 1,
-    "line_text": "$limit = max(1, min(50, $limit));",
+    "line_text": "1,",
     "reason": "The do-while body always runs once, so a floor of 0 and a floor of 1 both run exactly one unit."
   },
   {
     "class": "Rebuild",
     "operator": "IncrementInteger",
     "ordinal": 1,
-    "line_text": "$seconds = max(1, min(10, $seconds));",
-    "reason": "The ceiling mutants (9 and 11 seconds) differ only in runs longer than nine seconds, which no test waits for. The floor and the lower clamp are killed with a 0.6 second unit."
+    "line_text": "10,",
+    "reason": "A ceiling of 9 or 11 seconds differs only in runs longer than nine seconds, which no test waits for."
   },
   {
     "class": "Rebuild",
     "operator": "DecrementInteger",
     "ordinal": 1,
-    "line_text": "$seconds = max(1, min(10, $seconds));",
-    "reason": "The ceiling mutants (9 and 11 seconds) differ only in runs longer than nine seconds, which no test waits for. The floor and the lower clamp are killed with a 0.6 second unit."
+    "line_text": "10,",
+    "reason": "A ceiling of 9 or 11 seconds differs only in runs longer than nine seconds, which no test waits for."
   },
   {
     "class": "Rebuild",
     "operator": "GreaterToGreaterOrEqual",
     "ordinal": 1,
-    "line_text": "if ($memory > 0 && memory_get_usage(true) > $memory * 0.8) { // @pest-mutate-ignore:GreaterToGreaterOrEqual,TrueToFalse,DecrementInteger,IncrementInteger",
-    "reason": "A limit of 0 cannot be set, -1 means unlimited, real and tracked usage differ by less than one chunk, and a float tie cannot be built."
+    "line_text": "$limited = $memory > 0;",
+    "reason": "A limit of 0 cannot be set, and -1 means unlimited."
   },
   {
     "class": "Rebuild",
     "operator": "IncrementInteger",
     "ordinal": 1,
-    "line_text": "if ($memory > 0 && memory_get_usage(true) > $memory * 0.8) { // @pest-mutate-ignore:GreaterToGreaterOrEqual,TrueToFalse,DecrementInteger,IncrementInteger",
-    "reason": "A limit of 0 cannot be set, -1 means unlimited, real and tracked usage differ by less than one chunk, and a float tie cannot be built."
+    "line_text": "$limited = $memory > 0;",
+    "reason": "A limit of 0 cannot be set, and -1 means unlimited."
   },
   {
     "class": "Rebuild",
     "operator": "TrueToFalse",
     "ordinal": 1,
-    "line_text": "if ($memory > 0 && memory_get_usage(true) > $memory * 0.8) { // @pest-mutate-ignore:GreaterToGreaterOrEqual,TrueToFalse,DecrementInteger,IncrementInteger",
-    "reason": "A limit of 0 cannot be set, -1 means unlimited, real and tracked usage differ by less than one chunk, and a float tie cannot be built."
+    "line_text": "if ($limited && memory_get_usage(true) > $memory * 0.8) {",
+    "reason": "Real and tracked usage differ by less than one chunk, and a float tie cannot be built."
   },
   {
     "class": "Rebuild",
     "operator": "GreaterToGreaterOrEqual",
-    "ordinal": 2,
-    "line_text": "if ($memory > 0 && memory_get_usage(true) > $memory * 0.8) { // @pest-mutate-ignore:GreaterToGreaterOrEqual,TrueToFalse,DecrementInteger,IncrementInteger",
-    "reason": "A limit of 0 cannot be set, -1 means unlimited, real and tracked usage differ by less than one chunk, and a float tie cannot be built."
+    "ordinal": 1,
+    "line_text": "if ($limited && memory_get_usage(true) > $memory * 0.8) {",
+    "reason": "Real and tracked usage differ by less than one chunk, and a float tie cannot be built."
   },
   {
     "class": "Rebuild",
@@ -359,8 +359,8 @@
   {
     "class": "Rebuild",
     "operator": "LessToLessOrEqual",
-    "ordinal": 2,
-    "line_text": "} while ($job['status'] === 'running' && $units < $limit && microtime(true) - $started < $seconds); // @pest-mutate-ignore:SmallerToSmallerOrEqual",
-    "reason": "The annotation on the loop line covers a tie between two clock readings, which cannot be built."
+    "ordinal": 1,
+    "line_text": "$in_time = microtime(true) - $started < $seconds;",
+    "reason": "A tie between two clock readings cannot be built."
   }
 ]

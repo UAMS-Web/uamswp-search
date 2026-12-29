@@ -107,9 +107,14 @@ final class Stemmer
 
         // Step 1b: reduce -eed, -ed and -ing endings
         if (str_ends_with($w, 'eed')) {
-            // Cutting two letters instead of three leaves a final vowel, which adds no vowel-consonant pair, so the measure does not change.
-            // @pest-mutate-ignore:IncrementInteger
-            $stem = substr($w, 0, -3);
+            $stem = substr(
+                $w,
+                0,
+                // Cutting two letters instead of three leaves a final vowel, which adds no vowel-consonant pair, so the measure does not change.
+                // owner: @joshdaugherty, review: 2027-01-24
+                // @pest-mutate-ignore:IncrementInteger
+                -3
+            );
             if (self::measure($stem) > 0) {
                 $w = substr($w, 0, -1);
             }

@@ -27,9 +27,11 @@ final class Phonetic
     {
         // Reduce the word to uppercase letters A to Z
         $s = strtoupper(\function_exists('remove_accents') ? remove_accents($word) : $word);
+        $s = preg_replace('/[^A-Z]/', '', $s);
         // The pattern is valid and has no flags that can fail, so the fallback is unused.
+        // owner: @joshdaugherty, review: 2027-01-24
         // @pest-mutate-ignore:EmptyStringToNotEmpty
-        $s = preg_replace('/[^A-Z]/', '', $s) ?? '';
+        $s ??= '';
 
         // A word with no letters never enters the loop below and returns empty keys
         $n = \strlen($s);
@@ -61,9 +63,14 @@ final class Phonetic
             $i++;
         }
 
-        // A key longer than 8 characters is cut at the end, so a pass after both keys reach 8 changes nothing, and a pass at the first padding character adds nothing. Turning the `&&` into `||` never ends the loop.
-        // @pest-mutate-ignore:SmallerToSmallerOrEqual,IncrementInteger,BooleanAndToBooleanOr
-        $more = static fn (int $pos, string $a, string $b): bool => $pos < $n && (\strlen($a) < 8 || \strlen($b) < 8);
+        // A key longer than 8 characters is cut at the end, so a pass after both keys reach 8 changes nothing.
+        // owner: @joshdaugherty, review: 2027-01-24
+        // @pest-mutate-ignore:SmallerToSmallerOrEqual,IncrementInteger
+        $short = static fn (string $key): bool => \strlen($key) < 8;
+        // A pass at the first padding character adds nothing. Turning the `&&` into `||` never ends the loop.
+        // owner: @joshdaugherty, review: 2027-01-24
+        // @pest-mutate-ignore:SmallerToSmallerOrEqual,BooleanAndToBooleanOr
+        $more = static fn (int $pos, string $a, string $b): bool => $pos < $n && ($short($a) || $short($b));
         // Encode each letter until both keys are 8 characters
         while ($more($i, $primary, $alternate)) {
             $ch = $s[$i];
@@ -230,8 +237,10 @@ final class Phonetic
                     }
 
                     // A step of 0 never leaves a letter that adds no key, so the loop never ends.
+                    // owner: @joshdaugherty, review: 2027-01-24
                     // @pest-mutate-ignore:DecrementInteger
-                    $i += $next === 'J' ? 2 : 1;
+                    $step = 1;
+                    $i += $next === 'J' ? 2 : $step;
                     break;
                 case 'K': $add('K');
                     $i += $next === 'K' ? 2 : 1;
@@ -263,9 +272,14 @@ final class Phonetic
                     $add('R');
                 }
 
-                    // A step of 0 or a step back stays on a letter whose key is empty in one of the two, and the loop never ends.
-                    // @pest-mutate-ignore:DecrementInteger,PlusEqualToMinusEqual
-                    $i += $next === 'R' ? 2 : 1;
+                    // A step of 0 stays on the same letter, and the loop never ends.
+                    // owner: @joshdaugherty, review: 2027-01-24
+                    // @pest-mutate-ignore:DecrementInteger
+                    $step = 1;
+                    // A step back stays on a letter whose key is empty in one of the two, and the loop never ends.
+                    // owner: @joshdaugherty, review: 2027-01-24
+                    // @pest-mutate-ignore:PlusEqualToMinusEqual
+                    $i += $next === 'R' ? 2 : $step;
                     break;
                 case 'S':
                     if ($at($i - 1, ['ISL', 'YSL'])) {
@@ -350,9 +364,14 @@ final class Phonetic
                     $add('KS');
                 }
 
-                    // A step of 0 or a step back lands on a letter that adds no key, and the loop never ends.
-                    // @pest-mutate-ignore:DecrementInteger,PlusEqualToMinusEqual
-                    $i += $at($i + 1, ['C', 'X']) ? 2 : 1;
+                    // A step of 0 stays on the same letter, and the loop never ends.
+                    // owner: @joshdaugherty, review: 2027-01-24
+                    // @pest-mutate-ignore:DecrementInteger
+                    $step = 1;
+                    // A step back lands on a letter that adds no key, and the loop never ends.
+                    // owner: @joshdaugherty, review: 2027-01-24
+                    // @pest-mutate-ignore:PlusEqualToMinusEqual
+                    $i += $at($i + 1, ['C', 'X']) ? 2 : $step;
                     break;
                 case 'Z': if ($next === 'H') {
                     $add('J');

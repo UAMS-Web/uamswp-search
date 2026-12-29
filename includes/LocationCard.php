@@ -141,9 +141,11 @@ final class LocationCard
         }
 
         // Check the digit count
+        $digits = preg_replace('/\D/', '', $raw);
         // The pattern is valid and has no flags that can fail, so the fallback is unused.
+        // owner: @joshdaugherty, review: 2027-01-24
         // @pest-mutate-ignore:EmptyStringToNotEmpty
-        $digits = preg_replace('/\D/', '', $raw) ?? '';
+        $digits ??= '';
         if (\strlen($digits) < 7 || \strlen($digits) > 15) {
             return null;
         }

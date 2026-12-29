@@ -68,7 +68,7 @@ namespace UAMS_Search\Tests {
     /**
      * Pins for the titles of linked posts and names of linked terms copied into a page's row (#162). WordPress functions and `$wpdb` are stood in; the queries themselves run in the integration suite.
      *
-     * Accepted equivalents, annotated in `Linked.php` with their reasons: the type lists (a coverage driver records no statement on a constant, so the constant test pins every entry).
+     * The type lists in `Linked.php` hold no statement a coverage driver records, so their mutants read as uncovered; the constant test pins every entry.
      */
     final class LinkedTest extends TestCase
     {

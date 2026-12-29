@@ -48,9 +48,7 @@ final class CardFields
      */
     public static function id(mixed $value): int
     {
-        // A digit string compares to 0 like its integer, and the return type turns it into one; `>= 0` and `> -1` also let a zero through, which returns the same 0.
-        // @pest-mutate-ignore:RemoveIntegerCast,GreaterToGreaterOrEqual,DecrementInteger
-        return (\is_int($value) || (\is_string($value) && ctype_digit($value))) && (int) $value > 0 ? (int) $value : 0;
+        return \is_int($value) || (\is_string($value) && ctype_digit($value)) ? max(0, (int) $value) : 0;
     }
 
     /**

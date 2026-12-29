@@ -197,18 +197,27 @@ final class Extractor
             // Parsed blocks are arrays, and a block with no attributes or no inner blocks reads as empty, so these casts change no result.
             // @pest-mutate-ignore:RemoveArrayCast
             $block = (array) $block;
+            // owner: @joshdaugherty, review: 2027-01-24
             // @pest-mutate-ignore:RemoveArrayCast
-            $data = (array) (((array) ($block['attrs'] ?? []))['data'] ?? []);
+            $attributes = (array) ($block['attrs'] ?? []);
+            // A block's saved ACF fields are an array too.
+            // owner: @joshdaugherty, review: 2027-01-24
+            // @pest-mutate-ignore:RemoveArrayCast
+            $data = (array) ($attributes['data'] ?? []);
             foreach ($allowed as $name => $weight) {
                 $values = [];
                 foreach ($data as $key => $value) {
-                    // Without strict types an integer key becomes the same text, and a key that does not start with `field_` reads the same as an empty one, so these changes show in no result.
                     // ACF's saved repeater keys are field_0_child; never include _field key references.
-                    // @pest-mutate-ignore:EmptyStringToNotEmpty
                     if ($key === $name || str_starts_with(Cast::string($key), $name.'_')) {
-                        // The block saves each field's key beside its value under `_<name>`
+                        // The block saves each field's key beside its value under `_<name>`. A key that does not start with `field_` reads the same as an empty one, so the default changes no result.
+                        // owner: @joshdaugherty, review: 2027-01-24
+                        // @pest-mutate-ignore:EmptyStringToNotEmpty
                         $field_key = $data['_'.$key] ?? '';
-                        $values[] = Text::flatten(FieldText::readable($value, \is_string($field_key) ? $field_key : '', Cast::string($key)));
+                        // The same holds for a key that is not text.
+                        // owner: @joshdaugherty, review: 2027-01-24
+                        // @pest-mutate-ignore:EmptyStringToNotEmpty
+                        $field_key = \is_string($field_key) ? $field_key : '';
+                        $values[] = Text::flatten(FieldText::readable($value, $field_key, Cast::string($key)));
                     }
                 }
 

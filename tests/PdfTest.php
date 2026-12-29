@@ -244,6 +244,23 @@ namespace UAMS_Search\Tests {
             self::assertNull(Pdf::binary('uams-search-no-such-program'));
         }
 
+        public function test_the_folders_searched_are_the_ones_on_the_path_then_the_usual_install_folders(): void
+        {
+            $usual = ['/usr/bin', '/usr/local/bin', '/opt/homebrew/bin'];
+            self::assertSame(['/first', '/second', ...$usual], Pdf::folders('/first'.PATH_SEPARATOR.'/second'));
+
+            // With no folders given the path of the process is read, and an unset one reads as a single empty name
+            $path = getenv('PATH');
+            try {
+                putenv('PATH=/from-the-environment');
+                self::assertSame(['/from-the-environment', ...$usual], Pdf::folders());
+                putenv('PATH');
+                self::assertSame(['', ...$usual], Pdf::folders());
+            } finally {
+                putenv('PATH='.$path);
+            }
+        }
+
         public function test_binary_looks_for_the_exe_file_on_windows_only(): void
         {
             $dir = sys_get_temp_dir().'/uams-search-poppler-'.bin2hex(random_bytes(4));
